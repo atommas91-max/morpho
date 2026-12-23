@@ -945,7 +945,8 @@ const logQueue = store.get('logq', []);
 function logSend() {
   if (!LOG || !logQueue.length || navigator.onLine === false) return;
   const batch = logQueue.splice(0, 25); store.set('logq', logQueue);
-  fetch(LOG, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ rows: batch }) })
+  // keepalive lets a send finish even if the student closes the page, so a row Google already has is not queued again
+  fetch(LOG, { method: 'POST', mode: 'no-cors', keepalive: true, headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ rows: batch }) })
     .catch(() => { logQueue.unshift(...batch); store.set('logq', logQueue); });
 }
 function logLevel(result) {
