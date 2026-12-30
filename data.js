@@ -1126,3 +1126,623 @@ de-value-ation|n|a fall in the value of money
 trans-port|v|to carry people or goods from one place to another
 trans-port-ation|n|ways of moving people or goods
 `);
+
+// Round 6 · Health & Science (B2). -ate as a verb ending is stored as ate2, because ate already means "having; showing"
+ROUND_MORPHS.push({
+  // prefixes
+  micro:['P','very small'], hyper:['P','too much; more than normal'],
+  // suffixes
+  ian:['S','a person who works in','→ noun'], ious:['S','full of; having','→ adj'],
+  ary:['S','related to','→ adj'], ry:['S','the work or study of','→ noun'],
+  ate2:['S','make; do','→ verb'], th:['S','the state or result of','→ noun'],
+  // roots
+  infect:['R','','verb'], medic:['R','','noun'], vaccine:['R','','noun'], heal:['R','','verb'], clinic:['R','','noun'],
+  breath:['R','','noun'], allergy:['R','','noun'], energy:['R','','noun'], diet:['R','','noun'], addict:['R','','noun'],
+  digest:['R','','verb'], fever:['R','','noun'], sick:['R','','adj'], ill:['R','','adj'], strength:['R','','noun'],
+  blind:['R','','adj'], dizzy:['R','','adj'], hygiene:['R','','noun'], toxic:['R','','adj'], research:['R','','noun'],
+  experiment:['R','','noun'], chemist:['R','','noun'], dentist:['R','','noun'], biology:['R','','noun'], psychology:['R','','noun'],
+  electric:['R','','adj'], magnet:['R','','noun'], atom:['R','','noun'], acid:['R','','noun'], wave:['R','','noun'],
+  scope:['R','','noun'], chip:['R','','noun'], organ:['R','','noun'], solid:['R','','adj'], observe:['R','','verb'],
+  measure:['R','','verb'], calculate:['R','','verb'], immune:['R','','adj'], sterile:['R','','adj'], tension:['R','','noun'],
+  depress:['R','','verb'], inject:['R','','verb'], donate:['R','','verb'], ventilate:['R','','verb'], isolate:['R','','verb'],
+  hydrate:['R','','verb'], contaminate:['R','','verb'], nourish:['R','','verb'], grow:['R','','verb'], warm:['R','','adj'],
+  hospital:['R','','noun'], virus:['R','','noun']
+});
+ROUND_WORDS.push(`
+infect-ion|n|an illness caused by germs
+infect-ed|adj|having germs in it
+infect-ious|adj|able to pass from one person to another
+dis-infect|v|to clean something so that it has no germs
+dis-infect-ant|n|a liquid that kills germs
+un-infect-ed|adj|not having an illness caused by germs
+re-infect|v|to give someone the same illness again
+medic-al|adj|about medicine and health care
+medic-al-ly|adv|in a way that is about medicine
+medic-ation|n|medicine that treats an illness
+non-medic-al|adj|not about medicine
+vaccine-ate2|v|to give someone an injection that prevents a disease
+vaccine-ate2-ed|adj|protected from a disease by an injection
+un-vaccine-ate2-ed|adj|not protected by an injection
+vaccine-ation|n|an injection that prevents a disease
+heal-er|n|a person who makes sick people better
+heal-ing|n|the process of getting healthy again
+clinic-al|adj|about treating or testing real patients
+clinic-al-ly|adv|by medical tests or treatment
+clinic-ian|n|a doctor who works directly with patients
+breath-less|adj|finding it hard to breathe
+breath-less-ly|adv|while finding it hard to breathe
+breath-less-ness|n|the state of finding it hard to breathe
+allergy-ic|adj|getting ill from something that is safe for most people
+non-allergy-ic|adj|not caused by an allergy
+energy-ize|v|to give someone more energy
+energy-ize-ed|adj|full of new energy
+diet-ary|adj|about the food you eat
+diet-er|n|a person who eats less to lose weight
+addict-ion|n|being unable to stop doing something harmful
+addict-ive|adj|making you want more and more
+addict-ed|adj|unable to stop taking or doing something
+non-addict-ive|adj|not making you want more and more
+digest-ion|n|the way your body breaks down food
+digest-ive|adj|about how your body breaks down food
+digest-ible|adj|easy for the body to break down
+in-digest-ion|n|stomach pain after eating
+in-digest-ible|adj|hard for the body to break down
+fever-ish|adj|having a high body temperature
+fever-ish-ly|adv|quickly and with a lot of excitement
+sick-ness|n|the state of being ill
+sick-ly|adj|often ill; not healthy
+sick-en2|v|to make someone feel shocked or ill
+sick-en2-ing|adj|very unpleasant or shocking
+ill-ness|n|a disease; the state of being ill
+strength-en2|v|to make something stronger
+strength-en2-ing|adj|making something stronger
+blind-ness|n|being unable to see
+blind-ly|adv|without thinking or looking
+dizzy-ness|n|the feeling that everything is turning
+dizzy-ly|adv|while feeling that everything is turning
+hygiene-ic|adj|clean and free of germs
+un-hygiene-ic|adj|dirty and likely to cause disease
+hygiene-ist|n|a person who cleans people's teeth as a job
+toxic-ity|n|how poisonous something is
+non-toxic|adj|not poisonous
+research-er|n|a person who studies something to find new facts
+experiment-al|adj|new and still being tested
+experiment-al-ly|adv|by doing scientific tests
+experiment-er|n|a person who does scientific tests
+experiment-ation|n|the act of trying new things
+chemist-ry|n|the science of what things are made of
+bio-chemist|n|a scientist who studies the chemistry of living things
+bio-chemist-ry|n|the chemistry of living things
+dentist-ry|n|the work of a dentist
+biology-ist|n|a scientist who studies living things
+micro-biology|n|the study of very small living things
+micro-biology-ist|n|a scientist who studies very small living things
+psychology-ist|n|a person who studies how people think and feel
+electric-al|adj|using or about electricity
+electric-al-ly|adv|by using electricity
+electric-ity|n|the power that runs lights and machines
+electric-ian|n|a person who repairs electrical things
+non-electric|adj|not using electricity
+magnet-ic|adj|able to pull metal toward it
+magnet-ism|n|the force that pulls metal together
+magnet-ize|v|to make a metal act like a magnet
+de-magnet-ize|v|to take away the magnetic force from something
+non-magnet-ic|adj|not able to pull metal
+atom-ic|adj|about atoms or their energy
+sub-atom-ic|adj|smaller than an atom
+acid-ic|adj|sour; containing acid
+acid-ity|n|how much acid something has
+micro-wave|n|an oven that heats food very quickly
+wave-y|adj|having gentle curves
+micro-scope|n|a tool that makes tiny things look bigger
+micro-scope-ic|adj|too small to see with your eyes
+micro-chip|n|a tiny electronic part in a computer
+organ-ic|adj|grown without chemicals; from living things
+organ-ism|n|a living thing
+micro-organ-ism|n|a living thing too small to see
+in-organ-ic|adj|not made of living material
+non-organ-ic|adj|grown using chemicals
+solid-ify|v|to become hard
+solid-ity|n|the quality of being hard and strong
+solid-ly|adv|in a strong, firm way
+observe-er|n|a person who watches something
+observe-ation|n|the act of watching carefully
+observe-ant|adj|good at noticing things
+observe-able|adj|possible to see or notice
+observe-ed|adj|seen or noticed
+un-observe-ed|adj|not seen by anyone
+measure-ment|n|the size or amount of something
+measure-able|adj|possible to measure
+im-measure-able|adj|too large to measure
+measure-able-ly|adv|in an amount that you can notice
+calculate-ion|n|using numbers to find an answer
+calculate-or|n|a small machine that works with numbers
+mis-calculate|v|to make a mistake with numbers
+mis-calculate-ion|n|a mistake with numbers or a decision
+immune-ity|n|the body's protection from a disease
+immune-ize|v|to protect someone from a disease with an injection
+immune-ize-ation|n|protection from a disease by injection
+sterile-ize|v|to kill all the germs on something
+sterile-ize-ed|adj|made completely free of germs
+hyper-act-ive|adj|too active and unable to sit still
+hyper-act-ive-ity|n|the state of being too active
+hyper-critic-al|adj|judging small mistakes too strongly
+hyper-tension|n|blood pressure that is too high
+depress-ion|n|a serious illness of deep sadness
+depress-ing|adj|making you feel very sad
+depress-ing-ly|adv|in a way that makes you feel sad
+depress-ed|adj|very sad for a long time
+depress-ant|n|a drug that slows the body down
+anti-depress-ant|n|a medicine for people with depression
+inject-ion|n|putting medicine into the body with a needle
+donate-ion|n|money or something given to help others
+ventilate-ion|n|the movement of fresh air through a place
+ventilate-or|n|a machine that helps a patient breathe
+ventilate-ed|adj|having fresh air moving through
+un-ventilate-ed|adj|having no fresh air
+hyper-ventilate|v|to breathe too fast
+hyper-ventilate-ion|n|breathing that is too fast
+isolate-ion|n|being kept apart from others
+isolate-ed|adj|far away or separate from others
+hydrate-ion|n|having enough water in the body
+hydrate-ed|adj|having enough water in the body
+de-hydrate|v|to lose too much water
+de-hydrate-ion|n|a lack of water in the body
+de-hydrate-ed|adj|not having enough water in the body
+re-hydrate|v|to put water back into something
+contaminate-ion|n|making something dirty or dangerous
+contaminate-ed|adj|made dirty or dangerous
+un-contaminate-ed|adj|clean and safe
+de-contaminate|v|to remove dangerous material from something
+nourish-ment|n|food that keeps you healthy
+nourish-ing|adj|giving you what you need to be healthy
+nourish-ed|adj|given enough good food
+under-nourish-ed|adj|not eating enough good food
+grow-th|n|the process of getting bigger
+grow-er|n|a person who grows plants to sell
+out-grow|v|to become too big for something
+re-grow|v|to grow again
+re-grow-th|n|new growth after a loss
+warm-th|n|the state of being warm; kindness
+warm-ly|adv|in a friendly way
+hospital-ize|v|to send someone to the hospital to stay
+hospital-ize-ation|n|a stay in the hospital
+hospital-ity|n|friendly treatment of guests
+anti-virus|adj|protecting a computer from harmful programs
+`);
+
+// Round 7 · Education & Career (B2+). The prefix post- is stored as post2, because post is a root
+ROUND_MORPHS.push({
+  // prefixes
+  post2:['P','after'], extra:['P','beyond'], mid:['P','in the middle of'],
+  // suffixes
+  eer:['S','a person who works with','→ noun'], ure:['S','the act or result of','→ noun'],
+  ial:['S','related to','→ adj / noun'],
+  // roots
+  educate:['R','','verb'], graduate:['R','','verb'], scholar:['R','','noun'], tutor:['R','','noun'], examine:['R','','verb'],
+  assess:['R','','verb'], evaluate:['R','','verb'], instruct:['R','','verb'], concentrate:['R','','verb'], memory:['R','','noun'],
+  motive:['R','','noun'], qualify:['R','','verb'], recruit:['R','','verb'], intern:['R','','noun'], partner:['R','','noun'],
+  member:['R','','noun'], promote:['R','','verb'], resign:['R','','verb'], retire:['R','','verb'], supervise:['R','','verb'],
+  organize:['R','','verb'], office:['R','','noun'], secretary:['R','','noun'], negotiate:['R','','verb'], present:['R','','verb'],
+  communicate:['R','','verb'], skill:['R','','noun'], talent:['R','','noun'], academy:['R','','noun'], lecture:['R','','noun'],
+  learn:['R','','verb'], study:['R','','verb'], term:['R','','noun'], achieve:['R','','verb'], fail:['R','','verb'],
+  improve:['R','','verb'], develop:['R','','verb'], engine:['R','','noun'], collaborate:['R','','verb'], special:['R','','adj'],
+  attend:['R','','verb'], discipline:['R','','noun'], element:['R','','noun'], auction:['R','','noun'], doctor:['R','','noun'],
+  ordinary:['R','','adj'], edit:['R','','verb'], library:['R','','noun'], fluent:['R','','adj']
+});
+ROUND_WORDS.push(`
+educate-ion|n|teaching and learning
+educate-ion-al|adj|about teaching and learning
+educate-ion-al-ly|adv|in a way that is about learning
+educate-or|n|a person who teaches
+educate-ed|adj|having been to school; knowing a lot
+un-educate-ed|adj|having had little schooling
+co-educate-ion|n|teaching boys and girls together
+re-educate|v|to teach someone new ways of thinking
+graduate-ion|n|the ceremony when you finish university
+post2-graduate|n|a student studying after a first degree
+under-graduate|n|a university student without a degree yet
+scholar-ship|n|money given to a good student for study
+scholar-ly|adj|showing serious study
+tutor-ing|n|teaching one student or a small group
+tutor-ial|n|a small class or a lesson that shows you how
+examine-ation|n|a formal test; a careful check
+examine-er|n|a person who gives or marks a test
+examine-ee|n|a person who takes a test
+re-examine|v|to look at something carefully again
+assess-ment|n|a judgment of how good something is
+assess-or|n|a person who judges how good something is
+re-assess|v|to judge something again
+re-assess-ment|n|a second judgment of something
+evaluate-ion|n|a judgment of the quality of something
+re-evaluate|v|to think again about how good something is
+instruct-ion|n|information that tells you what to do
+instruct-ion-al|adj|made to teach people something
+instruct-or|n|a person who teaches a skill
+instruct-ive|adj|giving useful information
+concentrate-ion|n|giving all your attention to something
+memory-ize|v|to learn something so that you remember it
+memory-ize-ation|n|learning something so that you remember it
+motive-ate2|v|to make someone want to do something
+motive-ate2-ion|n|the reason you want to do something
+motive-ate2-ed|adj|wanting to work hard
+motive-ate2-or|n|a person or thing that makes you want to work
+un-motive-ate2-ed|adj|not wanting to work hard
+de-motive-ate2|v|to make someone stop wanting to try
+qualify-ed|adj|having the right skills or exams
+qualify-ation|n|an exam or skill you need for a job
+qualify-er|n|a person or team that gets into a competition
+un-qualify-ed|adj|without the right skills or exams
+over-qualify-ed|adj|having more skills than a job needs
+dis-qualify|v|to stop someone from taking part
+dis-qualify-ation|n|being stopped from taking part
+recruit-ment|n|finding new people for a job
+recruit-er|n|a person who finds new workers
+intern-ship|n|a period of work to learn a job
+partner-ship|n|working together as partners
+member-ship|n|being part of a club or group
+non-member|n|a person who is not in a group
+promote-ion|n|a move to a better job; advertising
+promote-ion-al|adj|made to advertise something
+promote-er|n|a person who organizes and advertises events
+resign-ation|n|the act of leaving your job
+retire-ment|n|the time after you stop working
+retire-ed|adj|no longer working because of age
+retire-ee|n|a person who has stopped working
+semi-retire-ed|adj|working only a little before stopping
+supervise-ion|n|watching over people at work
+supervise-or|n|a person in charge of workers or students
+supervise-ed|adj|watched by a person in charge
+un-supervise-ed|adj|with nobody in charge
+organize-er|n|a person who plans an event
+organize-ation|n|a company or group with an aim
+organize-ation-al|adj|about how a group is planned
+organize-ed|adj|planned well; tidy
+un-organize-ed|adj|not planned or arranged
+dis-organize-ed|adj|badly planned; messy
+re-organize|v|to arrange something in a new way
+re-organize-ation|n|arranging something in a new way
+office-er|n|a person with power in the army or police
+office-al|adj|approved by the people in charge
+office-al-ly|adv|in public and by the rules
+un-office-al|adj|not approved by the people in charge
+un-office-al-ly|adv|without being approved
+secretary-al|adj|about the work of a secretary
+negotiate-ion|n|talking to reach an agreement
+negotiate-or|n|a person who talks to reach an agreement
+re-negotiate|v|to talk about an agreement again
+present-ation|n|a talk that shows information
+present-er|n|a person who gives a talk or hosts a show
+present-able|adj|looking neat enough to be seen
+communicate-ion|n|sharing information with others
+communicate-ive|adj|willing to talk to people
+communicate-or|n|a person who explains ideas well
+mis-communicate-ion|n|not explaining or understanding clearly
+un-communicate-ive|adj|not willing to talk
+skill-ful|adj|good at doing something
+skill-ful-ly|adv|in a way that shows ability
+skill-ed|adj|trained and able to do a job well
+un-skill-ed|adj|without special training
+multi-skill-ed|adj|able to do many jobs
+up-skill|v|to learn more for your job
+re-skill|v|to learn new abilities for a different job
+talent-ed|adj|naturally good at something
+talent-less|adj|having no natural ability
+multi-talent-ed|adj|good at many things
+academy-ic|adj|about study and education
+non-academy-ic|adj|not about study
+lecture-er|n|a university teacher
+learn-er|n|a person who is studying something
+learn-ing|n|getting knowledge
+un-learn|v|to stop using an old habit
+study-ous|adj|spending a lot of time studying
+study-ous-ly|adv|in a careful, hard-working way
+mid-term|n|an exam in the middle of a school term
+achieve-ment|n|something good that you worked for
+achieve-er|n|a person who is successful
+achieve-able|adj|possible to do
+un-achieve-able|adj|impossible to do
+over-achieve|v|to do better than expected
+over-achieve-er|n|a person who does better than expected
+under-achieve|v|to do worse than you could
+under-achieve-er|n|a person who does worse than they could
+fail-ure|n|not being successful
+fail-ing|n|a weak point
+improve-ment|n|a change that makes something better
+improve-ed|adj|better than before
+develop-ment|n|growth or change over time
+develop-ment-al|adj|about how someone grows
+develop-er|n|a person or company that makes new things
+develop-ed|adj|rich, with modern industry
+develop-ing|adj|growing and building up its industry
+un-develop-ed|adj|not yet built on or used
+under-develop-ed|adj|not grown enough
+re-develop|v|to build an area again in a better way
+re-develop-ment|n|building an area again in a better way
+engine-eer|n|a person who designs machines or roads
+engine-eer-ing|n|the work of designing machines or roads
+bio-engine-eer|n|a person who uses engineering in medicine
+auction-eer|n|a person who sells things at an auction
+collaborate-ion|n|working together to make something
+collaborate-ive|adj|done by people working together
+collaborate-ive-ly|adv|by working together
+collaborate-or|n|a person you work with on a project
+special-ist|n|an expert in one subject
+special-ize|v|to study or work in one subject
+special-ize-ed|adj|made for one purpose
+special-ize-ation|n|working in only one subject
+special-ly|adv|for one particular purpose
+attend-ance|n|being present at school or an event
+attend-ant|n|a person whose job is to help visitors
+attend-ee|n|a person who is at a meeting or event
+non-attend-ance|n|not being present
+discipline-ary|adj|about punishing bad behavior
+discipline-ed|adj|behaving in a controlled way
+un-discipline-ed|adj|not controlled in behavior
+inter-discipline-ary|adj|using more than one subject of study
+multi-discipline-ary|adj|using many subjects of study
+element-ary|adj|basic; for beginners
+doctor-al|adj|about the highest university degree
+post2-doctor-al|adj|done after the highest university degree
+post2-war|adj|after a war
+ordinary-ly|adv|usually
+extra-ordinary|adj|very unusual or special
+extra-ordinary-ly|adv|very; in an unusual way
+edit-or|n|a person who prepares writing for a book or newspaper
+edit-or-ial|n|a newspaper article that gives an opinion
+edit-ion|n|one version of a book
+un-edit-ed|adj|with no changes made
+edit-ed|adj|checked and changed
+manage-er-ial|adj|about the work of a manager
+library-ian|n|a person who works in a library
+fluent-ly|adv|easily and well, in a language
+`);
+
+// Round 8 · Travel & Places (C1)
+ROUND_MORPHS.push({
+  // prefixes
+  a:['P','on; in; to'], circum:['P','around'],
+  // suffixes
+  ward:['S','in the direction of','→ adv / adj'], ern:['S','in or from the direction of','→ adj'],
+  // roots
+  depart:['R','','verb'], arrive:['R','','verb'], navigate:['R','','verb'], accommodate:['R','','verb'], reserve:['R','','verb'],
+  mountain:['R','','noun'], coast:['R','','noun'], continent:['R','','noun'], ocean:['R','','noun'], tropic:['R','','noun'],
+  region:['R','','noun'], locate:['R','','verb'], local:['R','','adj'], village:['R','','noun'], resident:['R','','noun'],
+  inhabit:['R','','verb'], populate:['R','','verb'], settle:['R','','verb'], migrate:['R','','verb'], tradition:['R','','noun'],
+  custom:['R','','noun'], history:['R','','noun'], monument:['R','','noun'], scene:['R','','noun'], commute:['R','','verb'],
+  ride:['R','','verb'], walk:['R','','verb'], hike:['R','','verb'], sail:['R','','verb'], foreign:['R','','adj'],
+  secure:['R','','adj'], cancel:['R','','verb'], confirm:['R','','verb'], north:['R','','noun'], south:['R','','noun'],
+  east:['R','','noun'], west:['R','','noun'], sea:['R','','noun'], sky:['R','','noun'], back:['R','','noun'],
+  island:['R','','noun'], climate:['R','','noun'], space:['R','','noun'], crowd:['R','','noun'], remote:['R','','adj'],
+  luxury:['R','','noun'], day:['R','','noun'], night:['R','','noun'], air:['R','','noun'], town:['R','','noun'],
+  summer:['R','','noun'], board:['R','','noun'], shore:['R','','noun'], head:['R','','noun'], land:['R','','noun'],
+  water:['R','','noun'], ground:['R','','noun'], survive:['R','','verb'], conserve:['R','','verb'], preserve:['R','','verb'],
+  restore:['R','','verb'], renovate:['R','','verb'], construct:['R','','verb'], architect:['R','','noun'], furnish:['R','','verb'],
+  rent:['R','','noun'], remark:['R','','noun'], legend:['R','','noun'], myth:['R','','noun']
+});
+ROUND_WORDS.push(`
+depart-ure|n|the act of leaving a place
+arrive-al|n|the act of reaching a place
+navigate-ion|n|finding the right way to go
+navigate-ion-al|adj|about finding the right way
+navigate-or|n|a person who finds the way
+circum-navigate|v|to travel all the way around something
+circum-navigate-ion|n|a trip all the way around something
+accommodate-ion|n|a place to stay
+accommodate-ing|adj|helpful and willing to change plans
+reserve-ation|n|a room, table or seat kept for you
+reserve-ed|adj|kept for someone; quiet and shy
+un-reserve-ed|adj|not kept for anyone
+mountain-eer|n|a person who climbs mountains
+mountain-eer-ing|n|the sport of climbing mountains
+mountain-ous|adj|having many mountains
+coast-al|adj|near the sea
+continent-al|adj|about a continent
+inter-continent-al|adj|between continents
+trans-continent-al|adj|going across a continent
+sub-continent|n|a large area that is part of a continent
+ocean-ic|adj|about the ocean
+trans-ocean-ic|adj|going across the ocean
+tropic-al|adj|from the hottest parts of the world
+sub-tropic-al|adj|near the hottest parts of the world
+region-al|adj|about one area of a country
+region-al-ly|adv|in one area of a country
+inter-region-al|adj|between areas of a country
+locate-ion|n|the place where something is
+locate-ed|adj|in a particular place
+re-locate|v|to move to a new place
+re-locate-ion|n|a move to a new place
+local-ly|adv|in the area near you
+local-ity|n|a small area of a country
+local-ize|v|to change something to fit one country or area
+village-er|n|a person who lives in a village
+resident-ial|adj|having houses, not offices
+non-resident|n|a person who does not live in a place
+non-resident-ial|adj|not used for living in
+inhabit-ant|n|a person who lives in a place
+inhabit-ed|adj|having people living there
+un-inhabit-ed|adj|with no people living there
+inhabit-able|adj|good enough to live in
+un-inhabit-able|adj|not possible to live in
+populate-ion|n|the number of people in a place
+populate-ed|adj|having people living there
+over-populate-ed|adj|having too many people
+over-populate-ion|n|having too many people in one place
+under-populate-ed|adj|having too few people
+de-populate|v|to make the number of people in a place smaller
+settle-ment|n|a place where people came to live; an agreement
+settle-er|n|a person who goes to live in a new place
+re-settle|v|to go to live in a new area
+re-settle-ment|n|moving people to a new area
+un-settle|v|to make someone feel worried
+un-settle-ing|adj|making you feel worried
+settle-ed|adj|living or staying in one place
+un-settle-ed|adj|often changing; not calm
+migrate-ion|n|moving from one place to another
+tradition-al|adj|done in the same way for a long time
+tradition-al-ly|adv|in the way it has long been done
+non-tradition-al|adj|new and different from old ways
+tradition-al-ist|n|a person who likes old ways
+custom-ary|adj|usual in a place or for a person
+custom-er|n|a person who buys something
+custom-ize|v|to change something to fit what you want
+custom-ize-ed|adj|changed to fit what you want
+history-ic|adj|important in history
+history-ic-al|adj|about the past
+history-ic-al-ly|adv|in or about the past
+history-ian|n|a person who studies the past
+pre-history|n|the time before anything was written down
+pre-history-ic|adj|from the time before writing
+monument-al|adj|very large or important
+scene-ic|adj|having beautiful views
+commute-er|n|a person who travels to work every day
+ride-er|n|a person on a horse, bicycle or motorcycle
+walk-er|n|a person who walks for fun or exercise
+walk-able|adj|easy to get around on foot
+hike-er|n|a person who takes long walks in the country
+hike-ing|n|taking long walks in the country
+sail-or|n|a person who works on a ship
+sail-ing|n|the sport of traveling in a boat with sails
+foreign-er|n|a person from another country
+secure-ity|n|keeping people and places safe
+secure-ly|adv|in a safe, firm way
+in-secure|adj|not safe; not confident
+in-secure-ity|n|a lack of confidence or safety
+cancel-ation|n|a decision that a plan will not happen
+cancel-ed|adj|no longer going to happen
+confirm-ation|n|a message that says a plan is certain
+confirm-ed|adj|shown to be certain or true
+un-confirm-ed|adj|not yet known to be true
+re-confirm|v|to check again that a plan is certain
+north-ern|adj|in or from the north
+north-ern-er|n|a person from the north
+north-ward|adv|toward the north
+south-ern|adj|in or from the south
+south-ern-er|n|a person from the south
+south-ward|adv|toward the south
+east-ern|adj|in or from the east
+east-ward|adv|toward the east
+west-ern|adj|in or from the west
+west-ern-er|n|a person from Europe or North America
+west-ern-ize|v|to make a place more like Europe or North America
+west-ern-ize-ed|adj|changed to be more like Europe or North America
+west-ward|adv|toward the west
+home-ward|adv|toward home
+sea-ward|adv|toward the sea
+sky-ward|adv|up toward the sky
+back-ward|adj|toward the place behind you
+island-er|n|a person who lives on an island
+climate-ic|adj|about the weather of a place
+micro-climate|n|the special weather of one small area
+space-ious|adj|having a lot of room
+space-ious-ly|adv|with a lot of room
+space-ious-ness|n|the quality of having a lot of room
+crowd-ed|adj|full of people
+un-crowd-ed|adj|not full of people
+over-crowd|v|to put too many people in one place
+over-crowd-ed|adj|with too many people in it
+over-crowd-ing|n|having too many people in one place
+remote-ness|n|being far away from other places
+remote-ly|adv|from far away
+luxury-ous|adj|very comfortable and expensive
+mid-day|n|twelve o'clock in the day
+mid-night|n|twelve o'clock at night
+night-ly|adv|every night
+over-night|adv|during the night
+mid-air|n|a place up in the sky, not on the ground
+mid-town|n|the middle part of a city
+mid-summer|n|the middle of the summer
+a-board|adv|on a ship, plane or train
+a-shore|adv|onto the land from the water
+a-head|adv|in front; in the future
+over-land|adv|across the land, not by sea or air
+up-land|n|an area of high land
+land-ing|n|the moment a plane comes down
+under-water|adj|below the surface of the water
+water-y|adj|like water; having too much water
+under-ground|adj|below the surface of the earth
+survive-al|n|staying alive in a dangerous time
+survive-or|n|a person who stays alive after danger
+conserve-ation|n|protecting nature or old buildings
+conserve-ation-ist|n|a person who works to protect nature
+preserve-ation|n|keeping something in good condition
+preserve-ed|adj|kept in good condition
+restore-ation|n|repairing something old to look new again
+renovate-ion|n|repairing and improving a building
+renovate-ed|adj|repaired and improved
+construct-ion|n|the work of building things
+construct-ive|adj|helpful and useful
+construct-or|n|a person or company that builds
+re-construct|v|to build something again
+re-construct-ion|n|building something again
+architect-ure|n|the design of buildings
+architect-ure-al|adj|about the design of buildings
+furnish-ed|adj|with furniture inside
+un-furnish-ed|adj|with no furniture inside
+rent-al|n|an arrangement to pay to use something
+remark-able|adj|very unusual and worth noticing
+remark-able-ly|adv|in a surprising way
+un-remark-able|adj|ordinary; not special
+legend-ary|adj|very famous; from an old story
+myth-ic|adj|like something in an old story
+myth-ic-al|adj|from old stories; not real
+`);
+
+// Rounds 1 to 5 with prefixes and suffixes from the later rounds: "round|parts|pos|simple meaning"
+Object.assign(MORPHS, {
+  wake:['R','','verb'], side:['R','','noun'], loud:['R','','adj'], grace:['R','','noun'], comedy:['R','','noun'], magic:['R','','noun'], rival:['R','','noun'], inflate:['R','','verb'], revolution:['R','','noun']
+});
+const EXTRA_WORDS = `
+1|a-like|adj|very similar
+1|a-sleep|adj|sleeping
+1|a-wake|adj|not sleeping
+1|a-side|adv|to one side
+1|a-loud|adv|so that other people can hear
+1|loud-ly|adv|with a lot of noise
+1|loud-ness|n|how much noise something makes
+1|act-ive-ate2|v|to make something start working
+1|act-ive-ate2-ion|n|making something start working
+1|re-act-ive-ate2|v|to make something start working again
+2|true-th|n|what is real or correct
+2|true-th-ful|adj|honest
+2|true-th-ful-ly|adv|in an honest way
+2|true-th-ful-ness|n|the quality of being honest
+2|un-true-th-ful|adj|not honest
+2|un-true-th|n|something that is not correct; a lie
+2|grace-ious|adj|kind and polite
+2|grace-ious-ly|adv|in a kind and polite way
+2|grace-ious-ness|n|kind and polite behavior
+2|un-grace-ious|adj|not polite or friendly
+2|grace-ful|adj|moving in a smooth, beautiful way
+2|dis-grace|n|a loss of respect because of bad behavior
+3|music-ian|n|a person who plays or writes music
+3|comedy-ian|n|a person whose job is to make people laugh
+3|magic-ian|n|a person who does magic tricks
+3|magic-al|adj|wonderful, as if by magic
+3|magic-al-ly|adv|in a wonderful way, as if by magic
+3|poet-ry|n|poems
+3|art-ist-ry|n|great skill in art
+3|rival-ry|n|strong competition between two sides
+3|un-rival-ed|adj|better than all others
+3|rival-ed|adj|matched by someone or something as good
+3|imagine-ary|adj|not real; only in your mind
+3|a-lone|adj|with no other people
+4|profit-eer|n|a person who makes money in an unfair way
+4|market-eer|n|a person who sells things in a market
+4|hyper-market|n|a very large supermarket
+4|inflate-ion|n|a general rise in prices
+4|inflate-ed|adj|higher than it should be
+4|hyper-inflate-ion|n|a very fast rise in prices
+4|inflate-ion-ary|adj|making prices go up
+4|mid-way|adv|in the middle; halfway
+5|create-ure|n|a living thing that can move
+5|literate-ure|n|novels, poems and plays
+5|compose-ure|n|the state of being calm
+5|post2-modern|adj|about art and ideas after the modern period
+5|post2-industry-al|adj|after most work moved out of factories
+5|logic-ian|n|a person who studies logic
+5|forest-ry|n|the work of looking after forests
+5|re-act-ion-ary|adj|against social or political change
+5|revolution-ary|adj|completely new and different
+5|revolution-ize|v|to change something completely
+`;

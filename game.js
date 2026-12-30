@@ -77,12 +77,51 @@ function applyCrt() {
   app.style.setProperty('--crt', [0.45, 0.75, 1][crt.level - 1]);
 }
 
+/* ---------- tablets and big windows: the phone layout is drawn larger, never re-laid out ---------- */
+let fitS = 1;
+function fitScreen() {
+  const app = document.querySelector('.app'), W = document.documentElement.clientWidth, H = document.documentElement.clientHeight;
+  fitS = W < 500 ? 1 : Math.max(1, Math.min(2, (H - 16) / 860, (W - 24) / 440));
+  if (fitS < 1.03) fitS = 1;
+  const big = fitS > 1, st = app.style;
+  st.scale = big ? fitS : ''; st.flex = big ? 'none' : '';
+  st.width = big ? Math.min(480, (W - 24) / fitS) + 'px' : ''; st.maxWidth = big ? 'none' : '';
+  st.height = big ? Math.min(920, (H - 16) / fitS) + 'px' : ''; st.maxHeight = big ? 'none' : '';
+  st.setProperty('--vh', big ? H / fitS / 100 + 'px' : '1vh');
+}
+// everything in the game measures in unscaled pixels, so flights and bursts land right at any size
+const rawRect = Element.prototype.getBoundingClientRect;
+Element.prototype.getBoundingClientRect = function () {
+  const r = rawRect.call(this); return fitS === 1 ? r : new DOMRect(r.x / fitS, r.y / fitS, r.width / fitS, r.height / fitS);
+};
+addEventListener('resize', fitScreen); fitScreen();
+
 /* ---------- swirling background ---------- */
 const bg = $('bgCanvas'), bCtx = bg.getContext('2d');
 let bgT = 0, bgMode = 'mixed', bgTint = null;
 function sizeBg() { const r = bg.parentElement.getBoundingClientRect(); bg.width = r.width || 412; bg.height = r.height || 760; }
 addEventListener('resize', sizeBg); sizeBg();
-const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Animations follow the device's Reduce Motion setting until the player picks On or Off (saved as 'motion': true / false)
+const motionMQ = matchMedia('(prefers-reduced-motion: reduce)');
+let motion = store.get('motion', null), still = false;
+const motionRules = [];
+function findMotionRules() {
+  if (motionRules.length) return;
+  for (const sh of document.styleSheets) { try { for (const r of sh.cssRules) if (r.media && /prefers-reduced-motion/.test(r.media.mediaText)) motionRules.push(r); } catch (e) {} } // the fonts sheet cannot be read
+}
+function applyMotion() {
+  const was = still; still = motion === null ? motionMQ.matches : !motion;
+  findMotionRules(); motionRules.forEach(r => { const m = still ? 'all' : 'not all'; if (r.media.mediaText !== m) r.media.mediaText = m; });
+  if (was && !still) { bgLast = 0; cancelAnimationFrame(bgRaf); drawBg(); }
+}
+function setMotion(on) { motion = on; store.set('motion', on); applyMotion(); }
+// a device with Reduce Motion on hides every effect, so say so once and let the player choose
+function askMotion() {
+  if (motion !== null || !motionMQ.matches) return;
+  modal('Turn on animations?', '<p class="center">Your device has Reduce Motion on, so the game is showing no effects. You can change this later in Settings.</p>',
+    [{ label: 'Turn on', cls: 'btn-blue', fn: () => { setMotion(true); closeModal(); } }, { label: 'Keep off', cls: 'btn-ghost', fn: () => { setMotion(false); closeModal(); } }], true);
+}
+let bgRaf = 0;
 // movement follows the clock, not the frame count
 let bgLast = 0;
 function drawBg(now) {
@@ -97,9 +136,10 @@ function drawBg(now) {
     bCtx.arc(x * w + Math.sin(bgT * 0.4 + i * 2) * 30, y * h + Math.cos(bgT * 0.3 + i) * 30, r * m, 0, Math.PI * 2); bCtx.fill();
   });
   if (bgTint) { bCtx.fillStyle = bgTint; bCtx.fillRect(0, 0, w, h); }
-  if (!still) requestAnimationFrame(drawBg);
+  if (!still) bgRaf = requestAnimationFrame(drawBg);
 }
-drawBg();
+applyMotion(); if (!bgRaf) drawBg();
+motionMQ.addEventListener?.('change', applyMotion);
 
 /* ---------- sound ---------- */
 let audioCtx = null;
@@ -215,7 +255,7 @@ function openSplash() {
     if (s.dataset.going) return;
     s.dataset.going = '1'; s.onclick = null;
     const from = s.querySelector('.cv-logo .brand-word.logo'), to = document.querySelector('#screen-title .brand-word.logo');
-    const done = () => { s.hidden = true; delete s.dataset.going; s.className = 'splash cover'; [s.querySelector('.cv-logo'), s.querySelector('.cv-blob')].forEach(e => { if (e) e.style.transition = e.style.transform = e.style.clipPath = ''; }); s.style.transform = s.style.transition = ''; if (to) to.style.visibility = ''; };
+    const done = () => { s.hidden = true; delete s.dataset.going; s.className = 'splash cover'; [s.querySelector('.cv-logo'), s.querySelector('.cv-blob')].forEach(e => { if (e) e.style.transition = e.style.transform = e.style.clipPath = ''; }); s.style.transform = s.style.transition = ''; if (to) to.style.visibility = ''; askMotion(); };
     if (still || !from || !to || !$('screen-title').classList.contains('active')) {
       s.classList.add('out'); setTimeout(done, still ? 0 : 420);
     } else coverExit(s, from, to, done);
@@ -302,7 +342,7 @@ void main(){
   PX.raf = requestAnimationFrame(loop);
 }
 function pxDraw(t) {
-  const gl = PX.gl, c = gl.canvas, dpr = Math.min(2, window.devicePixelRatio || 1);
+  const gl = PX.gl, c = gl.canvas, dpr = Math.min(2, (window.devicePixelRatio || 1) * fitS);
   const w = Math.round(c.clientWidth * dpr), h = Math.round(c.clientHeight * dpr);
   if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
   gl.viewport(0, 0, w, h); gl.uniform2f(PX.u.res, w, h); gl.uniform1f(PX.u.t, t);
@@ -443,11 +483,19 @@ const POS_SHORT = { n: 'noun', v: 'verb', adj: 'adj', adv: 'adv' };
 const WORDS = [], BY_WORD = new Map();
 // Later rounds add their own parts (data.js); RND is the round each part belongs to. SHOW is how a part is written when two
 // parts share a spelling: the suffix -en is stored as en2 because en- is a prefix
-const RND = {}, SHOW = { en2: 'en' };
+const RND = {}, SHOW = { en2: 'en', ate2: 'ate', post2: 'post' };
 const showP = t => SHOW[t] || t;
 ROUND_MORPHS.forEach((m, k) => { if (m) for (const t in m) { MORPHS[t] = m[t]; RND[t] = k; } });
+// TOEIC mode is a round of its own (index 8) with its own button; its words carry a topic and a Thai meaning
+const TQ = 8, ROOT_TH = {};
+for (const t in TOEIC_MORPHS) if (!MORPHS[t]) { MORPHS[t] = TOEIC_MORPHS[t]; RND[t] = TQ; }
+TOEIC_WORDS.trim().split('\n').forEach(l => {
+  if (l[0] !== '@') return;
+  const [r, pos, th] = l.slice(1).split('|'); ROOT_TH[r] = th;
+  if (!MORPHS[r]) { MORPHS[r] = ['R', '', { n: 'noun', v: 'verb', adj: 'adj' }[pos]]; RND[r] = TQ; }
+});
 // one-syllable roots that double their last letter before a vowel: sad → sadden, stop → stoppable
-const DOUBLE = new Set(['sad', 'stop', 'run', 'swim', 'win', 'begin', 'shop', 'plan', 'fit', 'big', 'hot', 'wet']);
+const DOUBLE = new Set(['sad', 'stop', 'run', 'swim', 'win', 'begin', 'shop', 'plan', 'fit', 'big', 'hot', 'wet', 'cancel']);
 // Spelling when a suffix is added: complete+ion → completion · happy+ness → happiness · reasonable+ly → reasonably · manage+able → manageable
 // face+al → facial · sustainable+ity → sustainability · classify+ation → classification · economy+ic → economic · piano+ist → pianist
 // prev is the part just before the suffix, so a root's own rules (shy, face, sad) apply even after a prefix
@@ -456,6 +504,14 @@ function joinParts(a, b, prev = '') {
   b = showP(b);
   const root = MORPHS[prev] && MORPHS[prev][0] === 'R' ? prev : '';
   if (a === 'judge' && b === 'ment') return 'judgment';
+  // roots that change inside: apply → applicant · compete → competitor · consume → consumption · satisfy → satisfaction
+  if (/apply$/.test(a) && /^a/.test(b)) return a.slice(0, -1) + 'ic' + b;
+  if (/compete$/.test(a) && /^(or|ion|ive)$/.test(b)) return a.slice(0, -1) + 'it' + b;
+  if (/consume$/.test(a) && b === 'ion') return a.slice(0, -1) + 'ption';
+  if (/satisfy$/.test(a) && /^(ion|ory)$/.test(b)) return a.slice(0, -1) + 'act' + b;
+  if (/negotiate$/.test(a) && b === 'able') return a.slice(0, -3) + b;
+  if (b === 'cy') return a.replace(/te?$/, '') + b;
+  if (root === 'true' && b === 'th') return a.slice(0, -1) + b;
   if (/^[^aeiou]+y$/.test(root)) return a + b;
   if (/ce$/.test(root) && b === 'al') return a.slice(0, -1) + 'ial';
   if (DOUBLE.has(root) && /^[aeiou]/.test(b)) return a + a.slice(-1) + b;
@@ -463,7 +519,7 @@ function joinParts(a, b, prev = '') {
   if (/o$/.test(root) && b === 'ist') return a.slice(0, -1) + b;
   if (/ble$/.test(a) && b === 'ity') return a.slice(0, -2) + 'ility';
   if (/ify$/.test(a) && b === 'ation') return a.slice(0, -1) + 'ication';
-  if (/[^aeiou]y$/.test(a) && /^i(c|st|sm|ze|fy)/.test(b)) return a.slice(0, -1) + b;
+  if (/[^aeiou]y$/.test(a) && /^i(c|st|sm|ze|fy|an)/.test(b)) return a.slice(0, -1) + b;
   if (/[^aeiou]le$/.test(a) && b === 'ly') return a.slice(0, -2) + 'ly';
   if (/[^aeiou]y$/.test(a) && !/^i/.test(b)) return a.slice(0, -1) + 'i' + b;
   if (/e$/.test(a) && /^[aeiouy]/.test(b)) {
@@ -473,7 +529,7 @@ function joinParts(a, b, prev = '') {
   }
   return a + b;
 }
-const spellSteps = p => { const out = [p[0]]; for (let i = 1; i < p.length; i++) out.push(joinParts(out[i - 1], p[i], p[i - 1])); return out; };
+const spellSteps = p => { const out = [showP(p[0])]; for (let i = 1; i < p.length; i++) out.push(joinParts(out[i - 1], p[i], p[i - 1])); return out; };
 function spellNote(e) {
   const s = spellSteps(e.parts);
   for (let i = e.parts.length - 1; i >= 1; i--) { const pi = showP(e.parts[i]); if (s[i] !== s[i - 1] + pi) return `${esc(s[i - 1])} + ${esc(pi)} → <b>${esc(s[i])}</b>`; }
@@ -486,6 +542,23 @@ function spellNote(e) {
   const e = { word, parts: ps, pos, def, round: Math.max(...ps.map(t => RND[t] || 0)) };
   WORDS.push(e); BY_WORD.set(word, e);
 } });
+// words that join an earlier round but use a part from a later one say their round themselves
+EXTRA_WORDS.trim().split('\n').forEach(line => {
+  const [rd, p, pos, def] = line.split('|'), ps = p.split('-'), word = spellSteps(ps)[ps.length - 1];
+  if (BY_WORD.has(word)) return;
+  const e = { word, parts: ps, pos, def, round: rd - 1 };
+  WORDS.push(e); BY_WORD.set(word, e);
+});
+// TOEIC words: a word another round already has keeps its entry there and only gains a topic, a business meaning and Thai
+{ let cat = 0;
+  TOEIC_WORDS.trim().split('\n').forEach(l => {
+    if (l[0] === '#') { cat = +l[1]; return; }
+    if (l[0] === '@') return;
+    const [p, pos, def, th] = l.split('|'), ps = p.split('-'), word = spellSteps(ps)[ps.length - 1];
+    let e = BY_WORD.get(word);
+    if (!e) { e = { word, parts: ps, pos, def, round: TQ }; WORDS.push(e); BY_WORD.set(word, e); }
+    if (!e.tq) e.tq = { cat, def, th, pos };
+  }); }
 [...wordbook].forEach(w => { if (!BY_WORD.has(w)) wordbook.delete(w); });
 const typeOf = t => MORPHS[t][0];
 const TYPE_NAME = { P: 'prefix', R: 'root', S: 'suffix' };
@@ -514,8 +587,16 @@ function useWords(words) {
   const affixes = [...pool.P, ...pool.S].filter(t => n[t] >= (famMin === 4 ? 5 : 8));
   ACT = { words, pool, use, fam, families, affixes };
 }
-const useRound = k => useWords(WORDS.filter(e => e.round === k));
-const useEternity = () => useWords(WORDS.filter(e => e.round <= Math.max(run.round || 0, unlockedRound())));
+const useRound = k => k === TQ ? useToeic() : useWords(WORDS.filter(e => e.round === k));
+// TOEIC: stages 1 to 4 each deal one topic, stage 5 and Eternity mix all four
+const tqOn = () => !!run && run.round === TQ && !run.tutorial && !run.daily;
+const tqTopic = () => tqOn() && !run.eternity && anteOf(run.level) <= TOEIC_TOPICS.length ? anteOf(run.level) - 1 : -1;
+const useToeic = () => { const c = tqTopic(); useWords(WORDS.filter(e => e.tq && (c < 0 || e.tq.cat === c))); };
+// a word's meaning: in TOEIC mode the business meaning, with Thai under it
+const defOf = e => tqOn() && e.tq ? e.tq.def : e.def;
+const thOf = e => !tqOn() ? '' : e.root ? ROOT_TH[e.word] || '' : e.tq ? e.tq.th : '';
+const thLine = e => { const t = thOf(e); return t ? `<span class="th" lang="th">${esc(t)}</span>` : ''; };
+const useEternity = () => run.round === TQ ? useToeic() : useWords(WORDS.filter(e => e.round <= unlockedRound() || e.round === (run.round || 0)));
 useRound(0);
 // Collection milestone: every 25 words found adds $1 to the start of every run
 const startBonus = () => Math.min(17, Math.floor(wordbook.size / 25));
@@ -722,7 +803,6 @@ function takeBoss() {
   if (b) { const def = BOSSES.find(x => x.id === b.id); if (def && def.ok && !def.ok()) b = null; }
   return b || drawBoss();
 }
-const bossPeek = () => run && run.nextBoss ? `<div class="boss-peek"><span class="boss-tag">Boss ahead</span><b>${esc(run.nextBoss.name)}</b><span>${esc(run.nextBoss.desc)}</span></div>` : '';
 const bossIs = id => !!(round.boss && round.boss.id === id);
 // why the boss makes this word score 0, or '' if it does not
 function bossZero(e) {
@@ -738,41 +818,53 @@ const MAXTILES = 4, FOCUS_BONUS = 5, PIN_BONUS = 4, ROWS = 4;
 // hot streak: a play that beats the last play's score heats the run up one step (+10% each, up to +50%); a smaller play cools it to nothing
 const HEAT_STEP = 0.1, HEAT_MAX = 5;
 const heatOn = () => !!run && !run.tutorial && !run.daily;
+// Easy: goals are 20% lower (8% on Family levels, so one word still rarely ends them), and every level has one more play and hint. Chosen on the round screen, fixed for the whole run
+let easyMode = store.get('easy', false);
+const EASY_GOAL = 0.8, EASY_FAMILY = 0.92;
 let run = null, round = null, shop = null, uid = 1, busy = false, skip = false;
 const hasJoker = id => run.jokers.includes(id);
 // Stages of 3 levels: Family, Affix, Boss. A round is 5 stages (15 levels); beating it opens Eternity, which goes on until a level is lost.
-const ANTE_BASE = [250, 800, 1600, 2600, 3700, 5000, 6400, 8000], POS_MULT = [1, 1.5, 2], WIN_ANTE = 5;
+// goals by stage: [Family, Affix, Boss]. Set from bot play tests (weak, average and strong players) so most levels take 2 to 3 plays
+const GOALS = [[350, 1700, 1600], [1300, 3800, 3300], [2300, 5700, 5100], [3300, 7600, 6900], [4400, 9800, 9200], [6000, 13000, 12200], [8000, 17000, 16000], [10500, 22000, 21000]], WIN_ANTE = 5;
 const POS_NAME3 = ['Word Family', 'Affix Bonus', 'Boss'];
 // where a level sits, said the same way on every screen: a Round (topic) has 5 Stages, a Stage has 3 Levels (Family, Affix, Boss)
 const stageLevel = n => `Stage ${anteOf(n)} · Level ${posOf(n) + 1}`;
 const roundName = () => run && run.eternity ? 'Eternity' : ROUNDS[(run && run.round) || 0].n;
 const anteOf = n => Math.ceil(n / 3), posOf = n => (n - 1) % 3;
-const target = n => { const a = anteOf(n); let b = ANTE_BASE[Math.min(a, ANTE_BASE.length) - 1]; for (let k = ANTE_BASE.length; k < a; k++) b *= 1.45; return Math.round(b * POS_MULT[posOf(n)] * roundGoal() / 10) * 10; };
+const target = n => { const a = anteOf(n); let b = GOALS[Math.min(a, GOALS.length) - 1][posOf(n)]; for (let k = GOALS.length; k < a; k++) b *= 1.45; return Math.round(b * roundGoal() / 10) * 10; };
 // each round can scale its goals (set from bot play tests so the rounds feel about as hard as each other)
 const roundGoal = () => (run && !run.daily && ROUNDS[run.round || 0].goal) || 1;
-// the five rounds, by lesson topic, each with its own colour; a round can be played once its words are in (ready)
+// the rounds, by lesson topic. The first five open one after another; rounds marked open can be played by everyone from the start; each with its own colour; a round can be played once its words are in (ready)
 const ROUNDS = [
   { n: 'Everyday Life', cefr: 'B1', c: '#13EC9C', tint: 'rgba(19,236,156,.07)', about: 'Daily words like help, care and play', ready: true, goal: 0.8 },
   { n: 'People & Emotions', cefr: 'B1+', c: '#FF5C96', tint: 'rgba(236,19,99,.08)', about: 'Feelings, personality and body language' },
   { n: 'Sports, Leisure & Fashion', cefr: 'B2', c: '#CFEC13', tint: 'rgba(207,236,19,.06)', about: 'Games, hobbies, music and style' },
   { n: 'Money & Advertising', cefr: 'B2+', c: '#FFB547', tint: 'rgba(255,181,71,.07)', about: 'Work, shopping, money and ads' },
-  { n: 'Society & Environment', cefr: 'C1', c: '#9A88FF', tint: 'rgba(154,136,255,.09)', about: 'Communities, nature and our planet', goal: 1.15 }
+  { n: 'Society & Environment', cefr: 'C1', c: '#9A88FF', tint: 'rgba(154,136,255,.09)', about: 'Communities, nature and our planet', goal: 1.15 },
+  { n: 'Health & Science', cefr: 'B2', c: '#5CC8FF', tint: 'rgba(92,200,255,.07)', about: 'The body, medicine and the lab', open: true },
+  { n: 'Education & Career', cefr: 'B2+', c: '#FF9166', tint: 'rgba(255,145,102,.07)', about: 'Studying, skills and jobs', open: true },
+  { n: 'Travel & Places', cefr: 'C1', c: '#4FE3D5', tint: 'rgba(79,227,213,.07)', about: 'Trips, cities, regions and history', open: true },
+  { n: 'TOEIC', cefr: 'B1-C1', c: '#CFEC13', tint: 'rgba(207,236,19,.06)', about: 'Business words with exam-style questions', open: true, ready: true, toeic: true }
 ];
 // players from before rounds: their best run counts for round 1, and having reached level 15 opens round 2
 if (store.get('roundBest', null) === null && best.level) store.set('roundBest', { 0: best.level });
 if (store.get('unlocked', null) === null && best.level >= WIN_ANTE * 3) store.set('unlocked', 1);
 // the highest round you can play; beating a round opens the next
 ROUNDS.forEach((R, k) => { if (k && ROUND_WORDS[k]) R.ready = true; });
-const unlockedRound = () => Math.min(store.get('unlocked', 0), ROUNDS.length - 1);
+const LAST_STEP = ROUNDS.filter(R => !R.open).length - 1;
+const unlockedRound = () => Math.min(store.get('unlocked', 0), LAST_STEP);
+const roundOpen = k => ROUNDS[k].open || k <= unlockedRound();
+const roundBeaten = k => !!store.get('wins', {})[k] || (store.get('roundBest', {})[k] || 0) >= WIN_ANTE * 3;
 // furthest level reached in each round
 function noteRoundBest() {
   const rb = store.get('roundBest', {}), k = run.round || 0;
   if (run.level > (rb[k] || 0)) { rb[k] = run.level; store.set('roundBest', rb); }
 }
 // Eternity keeps the furthest level reached, then the higher total score
+const etKey = () => run && run.round === TQ ? 'eternitytq' : 'eternity';
 function saveEternity() {
-  const eb = store.get('eternity', { level: 0, score: 0 }), better = run.level > eb.level || (run.level === eb.level && run.total > eb.score);
-  if (better) store.set('eternity', { level: run.level, score: run.total });
+  const eb = store.get(etKey(), { level: 0, score: 0 }), better = run.level > eb.level || (run.level === eb.level && run.total > eb.score);
+  if (better) store.set(etKey(), { level: run.level, score: run.total });
   return better;
 }
 // Harder vocabulary: longer roots are rarer, more academic words. Later antes lean on them.
@@ -780,7 +872,7 @@ const tierOf = r => r.length <= 4 ? 1 : r.length <= 6 ? 2 : 3;
 const tierWeights = a => a <= 2 ? { 1: 3, 2: 1, 3: 0 } : a <= 5 ? { 1: 1, 2: 2, 3: 1 } : { 1: 1, 2: 2, 3: 3 };
 // Gem tiles
 const GEMS = {
-  amber: { name: 'Amber', cost: 3, tag: 'Amber +$2', desc: '+$2 when this tile is played' },
+  amber: { name: 'Amber', cost: 3, tag: '+$2', desc: '+$2 when this tile is played' },
   opal: { name: 'Opal', cost: 5, tag: 'Opal', desc: 'Becomes any prefix or suffix you choose' },
   crystal: { name: 'Crystal', cost: 6, tag: 'Crystal ×2', desc: '×2 Boost. Comes back to your hand after a play, with a 1 in 4 chance to shatter' }
 };
@@ -872,7 +964,7 @@ function randomText(type) {
     if (wp.length) return pick(wp);
   }
   const fit = fam() && ACT.fam[round.fixed] ? new Set(ACT.fam[round.fixed].flatMap(w => BY_WORD.get(w).parts)) : null;
-  return wpick(pool, pool.map(x => Math.sqrt(ACT.use[x] || 1) * (fit && fit.has(x) ? 4 : 1)));
+  return wpick(pool, pool.map(x => Math.sqrt(ACT.use[x] || 1) * ((ACT.use[x] || 1) <= 2 ? 0.5 : 1) * (fit && fit.has(x) ? 4 : 1)));
 }
 function newTile(type) {
   const t = mkTile(randomText(type));
@@ -906,7 +998,9 @@ function findWords(needPin) {
 }
 const uniq = f => [...new Set(f.map(x => x.entry.word))];
 // never leave the player stuck: put in tiles until at least `min` words (using the pin) can be made
-function ensureSolvable(min) {
+// only: the hand slots it may change (the ones just refilled), so tiles the player kept never change by themselves
+function ensureSolvable(min, only) {
+  const can = i => !only || only.includes(i);
   const needPin = !!round.fixed;
   for (let tries = 0; tries < 10; tries++) {
     if (findWords(needPin).filter(x => !bossZero(x.entry)).length >= min) return;
@@ -921,13 +1015,52 @@ function ensureSolvable(min) {
       if (fam() && ps.some(p => typeOf(p) === 'R')) continue;
       const free = round.hand.map(() => true), need = [];
       for (const p of ps) { const i = round.hand.findIndex((t, k) => free[k] && t.text === p); if (i >= 0) free[i] = false; else need.push(p); }
+      if (only) { const open = { P: 0, R: 0, S: 0 }; only.forEach(i => { if (free[i] && !round.hand[i].gem) open[round.slotType[i]]++; }); if (need.some(p => --open[typeOf(p)] < 0)) continue; }
       if (!bestW || need.length < bestW.need.length) bestW = { need, free };
       if (need.length <= 1) break;
     }
     if (!bestW) return;
-    const junk = shuffle(bestW.free.map((f, i) => f && !round.hand[i].gem ? i : -1).filter(i => i >= 0));
+    const junk = shuffle(bestW.free.map((f, i) => f && can(i) && !round.hand[i].gem ? i : -1).filter(i => i >= 0));
     bestW.need.forEach(p => { const at = junk.findIndex(j => round.slotType[j] === typeOf(p)); if (at >= 0) round.hand[junk.splice(at, 1)[0]] = mkTile(p); });
   }
+}
+/* ---------- review: words from the Collection not made for a while, and words missed when a run ended, come back ----------
+   wordClock counts every word made; lastMade says when each word was last made; missed holds the words shown after a loss */
+const REVIEW_AFTER = 40;
+let wordClock = store.get('wordclock', 0), lastMade = store.get('lastmade', {}), missed = store.get('missed', []);
+const isDue = w => missed.includes(w) || (wordbook.has(w) && wordClock - (lastMade[w] || 0) >= REVIEW_AFTER);
+// sometimes puts the parts of one due word into the slots just dealt; tiles the player kept never change
+function plantReview(idxs, chance) {
+  if (run.daily || run.tutorial || Math.random() >= chance) return;
+  for (const e of shuffle(ACT.words.filter(e => isDue(e.word) && !round.played.has(e.word) && !bossZero(e)))) {
+    if (fam() && !e.parts.includes(round.fixed)) continue;
+    if (!pathSeq(e, fam() ? round.fixed : null)) continue;
+    const need = e.parts.slice(), at = need.indexOf(round.fixed); if (at >= 0) need.splice(at, 1);
+    if (!need.length || need.length > maxSel()) continue;
+    const used = new Set(), put = [];
+    const ok = need.every(p => {
+      let i = round.hand.findIndex((t, k) => !used.has(k) && t.text === p);
+      if (i < 0) { i = idxs.find(k => !used.has(k) && !round.hand[k].gem && round.slotType[k] === typeOf(p)); if (i === undefined) return false; put.push([i, p]); }
+      used.add(i); return true;
+    });
+    if (!ok) continue;
+    put.forEach(([i, p]) => { round.hand[i] = mkTile(p); });
+    return e.word;
+  }
+}
+// words the hand could make, kept for the "could have made" list after a loss
+function noteCould() { if (round.kind) round.could = [...new Set([...(round.could || []), ...findWords(false).filter(x => !bossZero(x.entry)).map(x => x.entry.word)])]; }
+function missedWords() {
+  noteCould();
+  const now = new Set(findWords(false).map(x => x.entry.word)), rank = w => (wordbook.has(w) ? 0 : 4) + (now.has(w) ? 2 : 0) + BY_WORD.get(w).parts.length * 0.5;
+  const out = [], roots = new Set();
+  // one word from each root first, so the three words differ
+  for (const pass of [0, 1]) for (const w of round.could.filter(w => !round.played.has(w)).sort((a, b) => rank(b) - rank(a))) {
+    const rt = BY_WORD.get(w).parts.find(p => typeOf(p) === 'R');
+    if (out.length >= 3 || out.includes(w) || (!pass && roots.has(rt))) continue;
+    out.push(w); roots.add(rt);
+  }
+  return out;
 }
 function pickFocus() {
   const have = uniq(findWords(false).filter(x => !bossZero(x.entry))).map(w => BY_WORD.get(w).pos);
@@ -955,7 +1088,7 @@ function logLevel(result) {
   run.id = run.id || Math.random().toString(36).slice(2, 8);
   const daily = !!run.daily;
   logQueue.push({ time: new Date().toISOString(), school: player.school, nickname: player.nick, device: player.device, run: run.id,
-    mode: daily ? 'daily' : run.eternity ? 'eternity' : 'round', round: daily ? '' : roundName(), stage: daily ? '' : anteOf(run.level), level: daily ? '' : posOf(run.level) + 1,
+    mode: (daily ? 'daily' : run.eternity ? 'eternity' : 'round') + (run.easy ? ' (easy)' : ''), round: daily ? '' : roundName(), stage: daily ? '' : anteOf(run.level), level: daily ? '' : posOf(run.level) + 1,
     boss: round.boss ? round.boss.name : '', goal: round.target, score: round.score, result, playsLeft: round.plays,
     seconds: Math.round((Date.now() - (round.t0 || Date.now())) / 1000), words: [...new Set(round.levelWords || [])].join(' ') });
   store.set('logq', logQueue); logSend();
@@ -999,13 +1132,40 @@ function playerTag() {
   if (LOG && player) { t.innerHTML = `Playing as <b></b> · <u>change</u>`; t.querySelector('b').textContent = `${player.nick} (${player.school})`; }
 }
 function startRun(k = 0) {
-  run = { v: 2, level: 1, money: 4 + startBonus(), jokers: [], ups: [], lv: {}, wordsThisRun: [], recent: [], found: [], famDone: [], enchants: [], won: false, round: k, total: 0, eternity: false };
+  run = { v: 2, level: 1, money: 4 + startBonus(), jokers: [], ups: [], lv: {}, wordsThisRun: [], recent: [], found: [], famDone: [], enchants: [], won: false, round: k, total: 0, eternity: false, easy: easyMode };
   document.querySelector('.app').style.setProperty('--rc', ROUNDS[k].c);
   useRound(k);
   startRound();
 }
+// The goal for the level about to start. The table is the least it can be; a strong run raises it, so one word rarely ends a level:
+//  Family: a little above the best single word this root can make with the power-ups you own, but never more than 75% of the whole family (60% on the first level)
+//  Affix, Boss: a multiple of your best play in each of the last three levels
+function levelGoal(n) {
+  const boss = round.boss; let g = target(n);
+  if (round.kind === 'root') {
+    let top = 0; const all = new Map();
+    ACT.fam[round.fixed].forEach(w => {
+      const e = BY_WORD.get(w), seq = pathSeq(e, round.fixed); if (!seq || seq.length > MAXTILES || seq.filter(t => typeOf(t) === 'R').length > 1) return;
+      const res = scoreChain(seq.map(t => t === round.fixed ? round.pinTile : { id: 0, text: t }));
+      top = Math.max(top, res.total); res.rungs.forEach(x => all.set(x.entry.word, x.score));
+    });
+    const whole = [...all.values()].reduce((a, b) => a + b, 0);
+    if (run.lastBase != null && top > run.lastBase) top *= 1 + HEAT_STEP * Math.min(HEAT_MAX, (run.heat || 0) + 1);
+    if (top) g = Math.min(Math.max(g, top * 1.1), whole * (n === 1 ? 0.6 : 0.75));
+  } else {
+    if (boss) g *= boss.goal;
+    const pk = run.peaks || [];
+    if (pk.length && !(boss && (boss.id === 'oneshot' || boss.id === 'cut'))) {
+      const avg = pk.reduce((a, b) => a + b, 0) / pk.length;
+      g = Math.max(g, avg * (boss ? 1.4 * boss.goal * (boss.id === 'fuse' ? 0.85 : 1) : 1.7));
+    }
+  }
+  if (run.easy) g *= round.kind === 'root' ? EASY_FAMILY : EASY_GOAL;
+  return Math.max(50, Math.round(g / 10) * 10);
+}
 function startRound() {
   const n = run.level, a = anteOf(n);
+  if (tqOn()) useToeic();
   if (posOf(n) < 2 && !run.nextBoss) run.nextBoss = drawBoss();
   const boss = posOf(n) === 2 ? takeBoss() : null;
   const kind = boss ? 'mix' : posOf(n) === 0 ? 'root' : 'affix';
@@ -1014,17 +1174,20 @@ function startRound() {
     const want = a <= 2 ? 1 : a <= 5 ? 2 : 3;
     let pool = ACT.families.filter(t => !run.recent.includes(t) && tierOf(t) === want);
     if (!pool.length) pool = ACT.families.filter(t => !run.recent.includes(t));
-    fixed = pick(pool);
+    // roots with more words first: in a small family one long word is most of the family, which ends the level at once
+    const big = pool.filter(t => ACT.fam[t].length >= 6);
+    fixed = pick(big.length >= 3 ? big : pool);
   }
   if (kind === 'affix') fixed = pick(ACT.affixes.filter(t => !run.recent.includes(t)));
   if (fixed) run.recent = [...run.recent.slice(-5), fixed];
   const upP = hasUp('play') ? 1 : 0;
   let plays = 4 + (hasJoker('extraplay') ? 1 : 0) + upP, discards = 3 + (hasJoker('recycler') ? 1 : 0) + (hasUp('disc') ? 1 : 0);
   if (boss && boss.id === 'fuse') plays = 3 + (hasJoker('extraplay') ? 1 : 0) + upP;
+  if (run.easy) plays++;
   if (boss && boss.id === 'nodo') discards = 1;
   if (boss && boss.id === 'oneshot') plays = 1;
   const old = boss && boss.id === 'again' ? [...new Set(run.wordsThisRun)] : [];
-  round = { n, boss, kind, fixed, old, usedAff: [], target: Math.round(target(n) * (boss ? boss.goal : 1) / 10) * 10, score: 0, plays, discards, hints: 1 + (hasUp('hint') ? 1 : 0), hand: [], slotType: layoutFor(kind, fixed), chain: [], dmode: false, dsel: [], hl: null, msg: '', pinTile: fixed ? { id: 0, text: fixed, hi: -1 } : null, played: new Set(old), focus: null, newWords: [], levelWords: [], streak: 0, lastSufs: [], t0: Date.now() };
+  round = { n, boss, kind, fixed, old, usedAff: [], target: 0, score: 0, plays, discards, hints: 1 + (hasUp('hint') ? 1 : 0) + (run.easy ? 1 : 0), hand: [], slotType: layoutFor(kind, fixed), chain: [], dmode: false, dsel: [], hl: null, msg: '', pinTile: fixed ? { id: 0, text: fixed, hi: -1 } : null, played: new Set(old), focus: null, newWords: [], levelWords: [], streak: 0, lastSufs: [], t0: Date.now() };
   round.slotType.forEach(t => round.hand.push(newTile(t)));
   // Enchant cards bought in the Shop turn tiles of this hand into gems
   (run.enchants || []).forEach(g => {
@@ -1033,9 +1196,11 @@ function startRound() {
   });
   const enchanted = (run.enchants || []).length;
   run.enchants = [];
+  plantReview(round.hand.map((_, i) => i), 0.5);
   ensureSolvable(4);
   if (enchanted) setTimeout(() => toast(`${enchanted} enchanted tile${enchanted > 1 ? 's' : ''} in your hand`), 400);
   pickFocus();
+  round.target = levelGoal(n); // after the hand: the bonus part of speech counts toward the best word
   goTo('play');
   levelIntro();
 }
@@ -1051,9 +1216,8 @@ function bossSlam(r) {
   const app = document.querySelector('.app'), b = r.boss, s = document.createElement('div');
   app.querySelectorAll('.boss-slam').forEach(x => x.remove());
   s.className = 'boss-slam';
-  s.innerHTML = `<div class="bc" role="dialog" aria-modal="true" aria-label="Boss: ${esc(b.name)}">${villain(b.id)}<small>${run.eternity ? 'Eternity · ' : ''}${stageLevel(r.n)} · Boss</small><b>${esc(b.name)}</b><span>${esc(b.desc)}</span>
-    <div class="bs-goal"><i>Goal</i><strong>${r.target.toLocaleString()}</strong></div>
-    <em>${r.plays} play${r.plays === 1 ? '' : 's'}${r.focus ? ` · ${POS_PLURAL[r.focus]} +${FOCUS_BONUS}` : ''}</em>
+  s.innerHTML = `<div class="bc" role="dialog" aria-modal="true" aria-label="Boss: ${esc(b.name)}">${villain(b.id)}<b class="bs-name" data-t="${esc(b.name)}">${esc(b.name)}</b><span>${esc(b.desc)}</span>
+    <div class="bs-goal" aria-label="Goal ${r.target}"><strong>${r.target.toLocaleString()}</strong></div>
     <button class="btn btn-blue">Start</button></div>`;
   app.appendChild(s);
   const go = s.querySelector('.btn');
@@ -1065,12 +1229,19 @@ function bossSlam(r) {
 function levelIntro0() {
   const r = round, f = r.fixed, p = posOf(r.n);
   const dots = ['Family', 'Affix', 'Boss'].map((n, i) => `<span class="${i < p ? 'done' : i === p ? 'on' : ''}${i === 2 ? ' boss' : ''}"><i></i>${n}</span>`).join('');
-  const line = r.kind === 'root' ? `Start from <span class="pin">${esc(f)}</span>` : `Use <span class="pin">${esc(affixForm(f))}</span> for +${PIN_BONUS} Boost`;
-  modal(stageLevel(r.n), `<div class="intro-round">${esc(roundName())}</div><div class="ante-dots">${dots}</div><div class="goal-hl"><span>Goal</span><b>${r.target.toLocaleString()}</b></div>${r.boss ? '' : bossPeek()}<p class="center intro-line">${line}</p><p class="center dim intro-meta">${r.plays} play${r.plays === 1 ? '' : 's'}${r.focus ? ` · ${POS_PLURAL[r.focus]} +${FOCUS_BONUS}` : ''}</p>`, [{ label: 'Start', cls: 'btn-blue' }]);
+  const line = r.kind === 'root' ? '' : `Use <span class="pin">${esc(affixForm(f))}</span> for +${PIN_BONUS} Boost`;
+  modal(stageLevel(r.n), `<div class="intro-round">${esc(roundName())}${tqOn() && !run.eternity ? ` · ${tqTopic() < 0 ? 'All topics' : esc(TOEIC_TOPICS[tqTopic()])}` : ''}${run.easy ? ' · Easy' : ''}</div><div class="ante-dots">${dots}</div><div class="goal-hl"><span>Goal</span><b>${r.target.toLocaleString()}</b></div>${line ? `<p class="center intro-line">${line}</p>` : ''}`, [{ label: 'Start', cls: 'btn-blue' }]);
 }
 function refill(idxs) {
+  noteCould();
   idxs.forEach(i => { round.hand[i] = newTile(round.slotType[i]); });
-  ensureSolvable(2);
+  plantReview(idxs, 0.25);
+  ensureSolvable(2, idxs);
+  // a hand with no word left at all would end the run, so only then may another tile change, and the player is told
+  if (!findWords(!!round.fixed).some(x => !bossZero(x.entry)) && !findWords(false).some(x => !bossZero(x.entry))) {
+    const was = round.hand.map(t => t.id); ensureSolvable(1);
+    if (round.hand.some((t, i) => t.id !== was[i])) { refill.rescued = (refill.rescued || 0) + 1; setTimeout(() => toast('No words left, so a tile was swapped for you'), 500); }
+  }
   pickFocus();
 }
 
@@ -1226,8 +1397,8 @@ function eyeReact(mood, ms = 700) {
   document.querySelectorAll('.geyes').forEach(g => { g.classList.remove('happy', 'wide'); g.classList.add(mood); });
   eyeMoodT = setTimeout(() => { eyeMood = ''; document.querySelectorAll('.geyes').forEach(g => g.classList.remove('happy', 'wide')); }, ms);
 }
-document.addEventListener('pointerdown', e => { lastPoint = Date.now(); lookAt(e.clientX, e.clientY); }, true);
-document.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'mouse') { lastPoint = Date.now(); lookAt(e.clientX, e.clientY); } }, true);
+document.addEventListener('pointerdown', e => { lastPoint = Date.now(); lookAt(e.clientX / fitS, e.clientY / fitS); }, true);
+document.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'mouse') { lastPoint = Date.now(); lookAt(e.clientX / fitS, e.clientY / fitS); } }, true);
 // idle: glance somewhere new every few seconds
 setInterval(() => {
   if (still || document.hidden || Date.now() - lastPoint < 2500) return;
@@ -1262,11 +1433,11 @@ function settleTitle() {
 }
 // "verb → adjective" when a suffix changes the part of speech
 function posTag(from, to) {
-  const st = $('scoreStage'), u = $('wordUnderline').getBoundingClientRect(), s = st.getBoundingClientRect(), t = document.createElement('div');
+  const st = $('scoreStage'), ul = $('wordUnderline'), low = !ul.offsetParent, u = (low ? $('wordTrail') : ul).getBoundingClientRect(), s = st.getBoundingClientRect(), t = document.createElement('div');
   st.querySelectorAll('.pos-tag').forEach(x => x.remove());
   t.className = 'pos-tag'; t.innerHTML = `${POS_NAME[from]} <b>→</b> ${POS_NAME[to]}`;
   st.appendChild(t);
-  t.style.top = (u.top + u.height / 2 - s.top - t.offsetHeight / 2) + 'px';
+  t.style.top = (u.top + u.height / 2 - s.top - t.offsetHeight / 2 + (low ? 0 : 6)) + 'px';
   st.classList.add('pos-on'); clearTimeout(posTag.t);
   posTag.t = setTimeout(() => st.classList.remove('pos-on'), 1600); setTimeout(() => t.remove(), 1600);
   tone(1175, 0.06, 'sine', 0.07, 0.12); tone(1568, 0.09, 'sine', 0.06, 0.18);
@@ -1314,7 +1485,7 @@ function hint() {
   const h = pick(unseen.length ? unseen : f), seq = pathSeq(h.entry, fam() ? round.fixed : null);
   round.hints--; clearChain(); round.dmode = false;
   round.hl = h.idxs.slice(); if (h.usesPin && !fam()) round.hl.push(-1);
-  round.msg = `<b>Hint:</b> a word that means “${esc(h.entry.def)}”.${seq && !fam() ? ` Start with <b>${esc(seq[0])}</b>.` : ''}`;
+  round.msg = `<b>Hint:</b> a word that means “${esc(defOf(h.entry))}”${thOf(h.entry) ? ` (${esc(thOf(h.entry))})` : ''}.${seq && !fam() ? ` Start with <b>${esc(seq[0])}</b>.` : ''}`;
   tone(700, 0.09); bounce($('btnHint'), 'lit'); renderPlay();
 }
 
@@ -1515,14 +1686,12 @@ async function play(force) {
   const tier = grade ? +grade[1].slice(1) : 0;
   rv.className = 'reveal t' + tier;
   rv.innerHTML = `<b>0</b><span class="rv-sub">${nWords > 1 ? `${nWords} words scored` : 'points'}</span>`;
-  rv.style.top = cmr.offsetTop + 'px'; rv.style.height = ($('slotsRow').offsetTop - cmr.offsetTop) + 'px';
+  // Points and Boost stay on screen; the total takes the space under them
+  const rvTop = cmr.offsetTop + cmr.offsetHeight + 4;
+  rv.style.top = rvTop + 'px'; rv.style.height = Math.max(0, st.clientHeight - rvTop - 4) + 'px';
+  rv.style.setProperty('--room', Math.max(0, st.clientHeight - rvTop - 4) + 'px');
   st.classList.add('merging');
-  setTimeout(() => {
-    const bz = document.createElement('div');
-    bz.className = 'merge-burst';
-    cmr.appendChild(bz); setTimeout(() => bz.remove(), 650);
-    tone(180, 0.16, 'square', 0.06); buzz(25);
-  }, skip ? 0 : 160);
+  setTimeout(() => { tone(180, 0.16, 'square', 0.06); buzz(25); }, skip ? 0 : 160);
   await wait(160);
   st.appendChild(rv);
   tone(330, 0.12, 'triangle', 0.1); tone(220, 0.16, 'sine', 0.12, 0.04);
@@ -1585,10 +1754,14 @@ async function play(force) {
   }
   if (!(round.score >= round.target && !run.daily)) trailFly(last.entry.word, newW.length > 0);
   if (heatOn()) { run.lastBase = base; run.heat = heat; }
+  round.best = Math.max(round.best || 0, toScore - fromScore);
   let gained = 0;
+  const back = [];
   res.rungs.forEach(r => {
     round.played.add(r.entry.word);
     if (!r.fresh || r.entry.root) return;
+    if (heatOn() && isDue(r.entry.word)) back.push(r.entry.word);
+    if (!run.tutorial) { lastMade[r.entry.word] = ++wordClock; missed = missed.filter(w => w !== r.entry.word); }
     run.wordsThisRun.push(r.entry.word);
     run.catUse = run.catUse || {}; run.catUse[r.cat] = (run.catUse[r.cat] || 0) + 1;
     round.levelWords.push(r.entry.word);
@@ -1603,6 +1776,8 @@ async function play(force) {
       });
     }
   });
+  store.set('wordclock', wordClock); store.set('lastmade', lastMade); store.set('missed', missed);
+  if (back.length) { run.money += back.length; addXP(10 * back.length); bounce($('playCoinPill'), 'bump'); setTimeout(() => toast(`Review bonus: ${back.slice(-2).join(', ')} +$${back.length}`), 700); }
   freshW.forEach(w => { if (!run.found.includes(w)) run.found.push(w); });
   let famCash = 0;
   famHits.forEach(rt => { run.famDone.push(rt); famCash += Math.min(8, ACT.fam[rt].length); });
@@ -1720,6 +1895,7 @@ function winRound(wait = 0) {
   $('clrStars').innerHTML = ''; $('clrStars').hidden = true;
   bounce($('clrHdr'), 'go');
   [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.24, 'triangle', 0.13, i * 0.08));
+  if (!run.tutorial && !bossIs('oneshot') && !bossIs('cut')) run.peaks = [...(run.peaks || []), round.best || 0].slice(-3);
   run.total = (run.total || 0) + round.score;
   const lines = []; let total = 0;
   const add = (label, v) => { lines.push([label, v]); total += v; };
@@ -1737,7 +1913,7 @@ function winRound(wait = 0) {
   if (won) { run.won = true; setTimeout(() => confetti(90), 700); }
   $('clrHdr').textContent = won ? 'Final boss down!' : round.boss ? `Stage ${anteOf(run.level)} cleared!` : `Level ${posOf(run.level) + 1} clear!`;
   $('clrWhere').textContent = run.tutorial ? '' : `${roundName()} · Stage ${anteOf(run.level)}`;
-  $('btnGoShop').textContent = run.tutorial ? 'Finish tutorial' : round.boss ? 'Claim boss reward' : 'Go to Shop';
+  $('btnGoShop').textContent = run.tutorial ? 'Finish tutorial' : tqOn() ? 'Answer for $' + QUIZ_PAY : round.boss ? 'Claim boss reward' : 'Go to Shop';
   $('clrRows').innerHTML = lines.map(l => `<div class="pay-row wait" data-l="${esc(l[0])}" data-a="+$${l[1]}"><span></span><span class="amt"></span></div>`).join('')
     + `<div class="pay-row total wait" data-l="You now have"><span></span><span class="amt" id="clrTotal">$${run.money - total}</span></div>`;
   const shown = [...new Set(round.newWords.length ? round.newWords : round.levelWords)].slice(-5);
@@ -1850,23 +2026,25 @@ function showWin() {
   addXP(150);
   $('winRound').textContent = ROUNDS[k].n; $('winRound').style.color = ROUNDS[k].c;
   const nx = k + 1, was = unlockedRound(), un = $('winUnlock');
-  if (nx < ROUNDS.length && nx > was) store.set('unlocked', nx);
-  un.style.setProperty('--rc', ROUNDS[Math.min(nx, ROUNDS.length - 1)].c);
-  un.innerHTML = nx >= ROUNDS.length ? 'You have beaten every round!'
-    : nx > was ? `New round unlocked: <b>${esc(ROUNDS[nx].n)}</b>${ROUNDS[nx].ready ? '' : '. Its words are on the way.'}` : '';
+  const step = !ROUNDS[k].open && nx <= LAST_STEP && nx > was, left = ROUNDS.filter((R, i) => !R.toeic && !roundBeaten(i)).length;
+  if (step) store.set('unlocked', nx);
+  un.style.setProperty('--rc', ROUNDS[step ? nx : k].c);
+  un.innerHTML = k === TQ ? 'Play again for new questions, or go on into Eternity' : !step ? (left ? `<b>${left}</b> more round${left === 1 ? '' : 's'} to beat them all` : '')
+    : `New round unlocked: <b>${esc(ROUNDS[nx].n)}</b>${ROUNDS[nx].ready ? '' : '. Its words are on the way.'}`;
   $('winStats').innerHTML = [
     ['Levels cleared', `${WIN_ANTE * 3} / ${WIN_ANTE * 3}`],
     ['Words made', run.found.length],
     ['Families completed', run.famDone.length],
+    ...(k === TQ ? [['Questions right', `${run.tqRight || 0} / ${run.tqAsked || 0}`]] : []),
     ['Round bonus', '+150 XP']
   ].map(([l, v]) => `<div class="pay-row"><span>${l}</span><span class="amt">${v}</span></div>`).join('');
   $('winJokers').innerHTML = run.jokers.map(id => `<span class="wj">${face(JBY[id])}</span>`).join('');
   $('winJokers').hidden = !run.jokers.length;
-  const eb = store.get('eternity', null);
+  const eb = store.get(etKey(), null);
   $('winBest').textContent = eb ? `Your best: Stage ${anteOf(eb.level)}, ${eb.score.toLocaleString()} points` : '';
   $('winScore').textContent = '0';
-  // the last round: the whole game is done, so the card becomes a certificate the student can keep
-  const fin = k === ROUNDS.length - 1;
+  // every round beaten: the whole game is done, so the card becomes a certificate the student can keep
+  const fin = !left && k !== TQ;
   document.querySelector('.win-card').classList.toggle('final', fin);
   document.querySelector('.win-title').textContent = fin ? 'Morpho complete!' : 'Round complete!';
   $('winRound').textContent = fin ? 'Every round beaten' : ROUNDS[k].n;
@@ -1877,7 +2055,7 @@ function showWin() {
     const fams = store.get('famsCol', []).length, rk = RANKS[rankOf(xp)].n;
     const day = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
     $('winCert').innerHTML = `<div class="wc-eyebrow">Certificate of</div><div class="wc-title">Word Mastery</div>
-      <div class="wc-rounds">${ROUNDS.map(R => `<span style="--rc:${R.c}"><i></i>${esc(R.n)}</span>`).join('')}</div>
+      <div class="wc-rounds">${ROUNDS.filter(R => !R.toeic).map(R => `<span style="--rc:${R.c}"><i></i>${esc(R.n)}</span>`).join('')}</div>
       <div class="wc-stats"><div><b>${wordbook.size.toLocaleString()}</b><span>words collected</span></div><div><b>${fams}</b><span>families completed</span></div><div><b>${esc(rk)}</b><span>rank</span></div></div>
       <div class="wc-date">${day}</div>`;
   }
@@ -1918,22 +2096,20 @@ function loseRun() {
   store.set('best', best);
   noteRoundBest();
   run.total = (run.total || 0) + round.score;
-  const newBest = run.eternity && saveEternity(), eb = store.get('eternity', null);
-  const mine = new Set(run.wordsThisRun).size;
+  const newBest = run.eternity && saveEternity(), eb = store.get(etKey(), null);
   const sc = round.score, tg = round.target, short = Math.max(0, tg - sc), pct = Math.min(1, sc / tg), close = pct >= 0.8;
   const top = bestInHand();
-  const tip = top ? `<p class="miss-best"><b>${esc(top.word)}</b> was still in your hand: <b>${top.total.toLocaleString()}</b> points.${top.total >= short ? ' <span class="won">That would have won it!</span>' : ''}</p>` : '<p class="miss-best">No words were left in your hand.</p>';
+  const lost = missedWords();
+  missed = [...new Set([...lost, ...missed])].slice(0, 30); store.set('missed', missed);
+  const list = lost.length ? `<div class="could"><div class="could-h">Words you could have made</div>${lost.map(w => { const e = BY_WORD.get(w); return `<div class="could-w"><b>${esc(w)}</b><small>${POS_NAME[e.pos]}</small><span>${esc(defOf(e))}${thOf(e) ? ` · ${esc(thOf(e))}` : ''}</span></div>`; }).join('')}</div>` : '';
+  const tip = top && top.total < short && lost.length ? '' : top ? `<p class="miss-best"><b>${esc(top.word)}</b> was still in your hand: <b>${top.total.toLocaleString()}</b> points.${top.total >= short ? ' <span class="won">That would have won it!</span>' : ''}</p>` : '<p class="miss-best">No words were left in your hand.</p>';
   modal(run.eternity ? (newBest ? 'New Eternity best!' : 'Eternity over') : close ? 'So close!' : 'Out of plays', `<div class="lose-mascot">${mascot('sad')}</div><div class="miss"><div class="miss-num">${close ? 'Only ' : ''}<b>${short.toLocaleString()}</b> short</div>
-    <div class="miss-bar"><i style="width:${(pct * 100).toFixed(1)}%"></i><span>${sc.toLocaleString()} / ${tg.toLocaleString()}</span></div></div>${tip}${fbHTML('lose')}
+    <div class="miss-bar"><i style="width:${(pct * 100).toFixed(1)}%"></i><span>${sc.toLocaleString()} / ${tg.toLocaleString()}</span></div></div>${tip}${list}${fbHTML('lose')}
     <div class="pay-row"><span>Reached</span><span class="amt">${stageLevel(run.level)}</span></div>
     <div class="pay-row"><span>Total score</span><span class="amt">${run.total.toLocaleString()}</span></div>
     ${run.eternity && eb ? `<div class="pay-row"><span>Eternity best</span><span class="amt">Stage ${anteOf(eb.level)} · ${eb.score.toLocaleString()}</span></div>`
       : `<div class="pay-row"><span>Best</span><span class="amt">${stageLevel(best.level)}</span></div>`}
-    <div class="pay-row"><span>Words played</span><span class="amt">${mine}</span></div>
-    <div class="pay-row"><span>Families completed</span><span class="amt">${run.famDone.length}</span></div>
-    <div class="pay-row"><span>Collection</span><span class="amt">${wordbook.size} / ${WORDS.length}</span></div>
-    <div class="pay-row"><span>XP this run</span><span class="amt">+${(run.xp || 0).toLocaleString()}</span></div>
-    <div class="pay-row"><span>Rank</span><span class="amt">${RANKS[rankOf(xp)].n}</span></div>`,
+    `,
     [{ label: 'Try again', cls: 'btn-blue', fn: () => { closeModal(); startRun(run ? run.round : 0); } }, { label: 'Menu', cls: 'btn-ghost', fn: () => { closeModal(); run = null; goTo('title'); } }], true);
 }
 
@@ -2055,29 +2231,46 @@ function rollShop(first) {
   shop.deal = first ? 0.5 : 0.05; shop.dealStudy = !!first;
 }
 const hlDesc = d => esc(d).replace(/[+×][\d.]+ Boost/g, m => `<b class="r">${m}</b>`).replace(/\+\d+ Points/g, m => `<b class="b">${m}</b>`);
+// extras (Study, gems, upgrades) cost $1 more in the Stage 1 shops
+const exCost = c => c + (anteOf(run.level) < 2 ? 1 : 0);
+// a price button; when it cannot be bought it says why in a small second line
+function priceBtn(attr, price, why) {
+  const no = why || (run.money < price ? `Need $${price - run.money}` : '');
+  return `<button class="btn btn-gold s-price" ${attr} ${no ? 'disabled' : ''}>$${price}${no ? `<small>${no}</small>` : ''}</button>`;
+}
+// "Fits your words": the one offer that helps the words made this run clearly more often than it helps an average word
+const FIT_ON = { nouncol: c => c.pos === 'n', prepile: c => c.has.P, longhaul: c => c.tiles.length >= 4 };
+const FIT_IDS = ['prefixpal', 'suffixsurf', 'noun', 'verb', 'adj', 'adv', 'negator', 'wordsmith', 'fullmonty', 'short', 'deepdive', 'wizard', 'nouncol', 'prepile', 'longhaul'];
+function fitOffer() {
+  const mine = [...new Set(run.wordsThisRun)].map(w => BY_WORD.get(w)).filter(Boolean);
+  if (mine.length < 4) return null;
+  const share = (list, j) => list.filter(e => { const c = { tiles: e.parts.map(text => ({ text })), word: e.word, pos: e.pos, has: {} }; e.parts.forEach(p => { c.has[typeOf(p)] = true; }); return (FIT_ON[j.id] || j.calc)(c); }).length / list.length;
+  let top = null;
+  shop.offers.filter(id => FIT_IDS.includes(id)).forEach(id => { const a = share(mine, JBY[id]), lift = a - share(ACT.words, JBY[id]); if (a >= 0.4 && lift >= 0.05 && (!top || lift > top.lift)) top = { id, lift }; });
+  return top && top.id;
+}
 function renderShop() {
   run.ups = run.ups || [];
   const dl = still ? null : shop.deal, dealStudy = shop.dealStudy; shop.deal = null; shop.dealStudy = false;
   const dc = n => dl == null ? 'shop-card' : `shop-card deal" style="--i:${n};--b:${dl}s`;
   if (dl != null) for (let n = 0; n < 6; n++) tone(520 + n * 70, 0.05, 'triangle', 0.06, dl + 0.35 + n * 0.2);
   $('shopCoins').textContent = run.money;
-  $('shopJCount').textContent = `${run.jokers.length}/${maxJ()}`;
+  $('shopJCount').textContent = `${run.jokers.length ? 'Tap to sell · ' : ''}${run.jokers.length}/${maxJ()}`;
+  const fit = fitOffer(), full = run.jokers.length >= maxJ() ? 'Slots full' : '';
   renderJokers('shopJokers');
-  const nb = posOf(run.level) === 2;
-  $('shopFoot').innerHTML = `Next: <b>${stageLevel(run.level)}</b> · ${POS_NAME3[posOf(run.level)]} · goal <b>${target(run.level).toLocaleString()}</b>${nb ? ' <span class="boss-tag">Boss</span>' : ''}` + bossPeek();
   $('shopOffers').innerHTML = shop.offers.map(id => {
-    const j = JBY[id], can = run.money >= j.cost && run.jokers.length < maxJ();
-    return `<div class="r-${j.r} ${dc(shop.offers.indexOf(id))}" data-card="${id}"><div class="s-icon">${face(j)}</div><div class="s-info"><div class="s-name">${esc(j.name)}${rarPill(j)}</div><div class="s-desc">${hlDesc(j.desc)}</div></div><button class="btn btn-gold s-price" data-buy="${id}" ${can ? '' : 'disabled'}>$${j.cost}</button></div>`;
+    const j = JBY[id], can = run.money >= j.cost && !full;
+    return `<div class="r-${j.r}${can ? '' : ' cant'} ${dc(shop.offers.indexOf(id))}" data-card="${id}"><div class="s-icon">${face(j)}</div><div class="s-info"><div class="s-name">${esc(j.name)}${rarPill(j)}</div><div class="s-desc">${hlDesc(j.desc)}</div>${fit === id ? '<div class="s-fit">Fits your words</div>' : ''}</div>${priceBtn(`data-buy="${id}"`, j.cost, full)}</div>`;
   }).join('') || '<p class="sold">Sold out!</p>';
-  const k = shop.study, st = catStats(k), cost = 3 + st.l * 2;
+  const k = shop.study, st = catStats(k), cost = exCost(3 + st.l * 2);
   const short = { PRS: 'Full Word', MEGA: 'Mega Word' }[k] || CATS[k].n;
-  const mini = (cls, kind, ic, name, desc, attr, price, can) => `<div class="${cls}" data-info="${kind}"><div class="mk">${kind}</div>${ic}<div class="s-info"><div class="s-name">${esc(name)}</div><div class="s-desc">${desc}</div></div><button class="btn btn-gold s-price" ${attr} ${can ? '' : 'disabled'}>$${price}</button></div>`;
-  const gone = (kind, text) => `<div class="shop-card gone"><div class="mk">${kind}</div><div class="s-desc">${text}</div></div>`;
+  const mini = (cls, kind, ic, name, desc, attr, price, can, why = '') => `<div class="${can ? '' : 'cant '}${cls}" data-info="${kind}">${ic}<div class="s-info"><div class="s-name">${esc(name)}</div><div class="s-desc">${desc}</div></div>${priceBtn(attr, price, why)}</div>`;
+  const gone = (kind, text) => `<div class="shop-card gone"><div class="s-desc">${text}</div></div>`;
   $('shopStudy').innerHTML = mini(`e-study ${dealStudy ? dc(3) : 'shop-card'}`, 'Study', `<div class="s-icon">${icon('study')}</div>`, short, '<b class="b">+10 Points</b><br><b class="r">+1 Boost</b>', 'data-learn="1"', cost, run.money >= cost);
   const g = shop.gem && GEMS[shop.gem], queued = run.enchants.length ? `<br>Next hand: ${run.enchants.map(x => GEMS[x].name).join(', ')}` : '';
-  $('shopEnchant').innerHTML = g ? mini(`e-${shop.gem} ${dc(4)}`, 'Enchant', `<div class="s-icon gemi ${shop.gem}">${gemSvg(shop.gem)}</div>`, g.name, { amber: '+$2 when played', opal: 'Any prefix or suffix', crystal: '<b class="r">×2 Boost</b>, may shatter' }[shop.gem], 'data-study="1"', g.cost, run.money >= g.cost && run.enchants.length < MAX_ENCHANTS) : gone('Enchant', 'Bought!' + queued);
+  $('shopEnchant').innerHTML = g ? mini(`e-${shop.gem} ${dc(4)}`, 'Enchant', `<div class="s-icon gemi ${shop.gem}">${gemSvg(shop.gem)}</div>`, g.name, { amber: '+$2 when played', opal: 'Any prefix or suffix', crystal: '<b class="r">×2 Boost</b>, may shatter' }[shop.gem], 'data-study="1"', exCost(g.cost), run.money >= exCost(g.cost) && run.enchants.length < MAX_ENCHANTS, run.enchants.length >= MAX_ENCHANTS ? `Max ${MAX_ENCHANTS}` : '') : gone('Enchant', 'Bought!' + queued);
   const u = shop.up && UBY[shop.up];
-  $('shopUpgrade').innerHTML = u ? mini(`e-up ${dc(5)}`, 'Upgrade', `<div class="s-icon">${face(u)}</div>`, u.name, u.id === 'slot' ? 'Hold 6, not 5' : 'Every level this run', `data-up="${u.id}"`, u.cost, run.money >= u.cost)
+  $('shopUpgrade').innerHTML = u ? mini(`e-up ${dc(5)}`, 'Upgrade', `<div class="s-icon">${face(u)}</div>`, u.name, u.id === 'slot' ? 'Hold 6, not 5' : 'Every level this run', `data-up="${u.id}"`, exCost(u.cost), run.money >= exCost(u.cost))
     : gone('Upgrade', UPGRADES.every(x => hasUp(x.id)) ? 'All bought this run' : 'Bought! New one next shop');
   $('btnReroll').textContent = `Reroll · $${shop.reroll}`;
   $('btnReroll').disabled = run.money < shop.reroll;
@@ -2124,6 +2317,11 @@ function dealVars(i) {
   return ` style="--dc:${Math.max(0, cols.indexOf(ty))};--dr:${round.slotType.slice(0, i).filter(x => x === ty).length}"`;
 }
 const PZ = ''; // tiles are plain squircles (the puzzle tabs were removed)
+// amber tiles: dollar signs floating up behind the word
+const drift = (txt, k = 1) => '<span class="cash" aria-hidden="true">' + [[8, 17, 3.4, 0], [27, 11, 4.2, 1.9], [46, 14, 3.8, .9], [66, 20, 4.6, 2.8], [84, 12, 3.6, 1.4], [16, 10, 4.4, 3.1], [74, 15, 4, .3]].map(([x, s, d, w]) => `<i style="left:${x}%;font-size:${s * k}px;animation-duration:${d}s;animation-delay:-${w}s">${txt}</i>`).join('') + '</span>';
+const CASH = drift('$'), PLUS = drift('+' + PIN_BONUS, .85);
+// what floats behind the letters of each special tile, and what a screen reader hears
+const GEM_FX = { amber: CASH, crystal: drift('×2', .9), opal: drift('?', 1.45) }, GEM_SAY = { amber: '+$2', crystal: '×2 Boost', opal: 'Opal' };
 function tileBtn(t, i) {
   const at = round.chain.indexOf(i);
   if (t.gem === 'opal' && !t.as) {
@@ -2131,7 +2329,7 @@ function tileBtn(t, i) {
     if (round.dsel.includes(i)) cls.push('dsel');
     let od = '';
     if (!seenTiles.has(t.id)) { cls.push('deal'); seenTiles.add(t.id); od = dealVars(i); }
-    return `<button class="${cls.join(' ')}" data-i="${i}"${od}>${PZ}<div class="gem">Opal</div><div class="t">?</div></button>`;
+    return `<button class="${cls.join(' ')}" data-i="${i}" aria-label="Opal, any ${round.slotType[i] === 'P' ? 'prefix' : 'suffix'}"${od}>${PZ}${GEM_FX.opal}<div class="t">?</div></button>`;
   }
   const text = tt(t), ty = typeOf(text);
   const cls = ['affix-btn', { P: 'prefix', R: 'root', S: 'suffix' }[ty]];
@@ -2143,7 +2341,7 @@ function tileBtn(t, i) {
   if (ty === 'S' && at < 0 && round.lastSufs.includes(text)) cls.push('streak-glow');
   let dd = '';
   if (!seenTiles.has(t.id)) { cls.push('deal'); seenTiles.add(t.id); dd = dealVars(i); }
-  return `<button class="${cls.join(' ')}" data-i="${i}"${dd}>${ty !== 'R' ? PZ : ''}${at >= 0 ? `<i class="ord">${at + 1}</i>` : ''}${t.gem ? `<div class="gem">${GEMS[t.gem].tag}</div>` : ''}<div class="t">${esc(affixForm(text))}</div></button>`;
+  return `<button class="${cls.join(' ')}" data-i="${i}"${t.gem ? ` aria-label="${esc(affixForm(text))}, ${GEM_SAY[t.gem]}"` : ''}${dd}>${ty !== 'R' ? PZ : ''}${at >= 0 ? `<i class="ord">${at + 1}</i>` : ''}${t.gem ? GEM_FX[t.gem] : ''}<div class="t${text.length > 7 ? ' nar' : ''}${text.length > 10 ? ' xnar' : ''}">${esc(affixForm(text))}</div></button>`;
 }
 function pinBtn() {
   const f = round.fixed, on = round.chain.includes(-1);
@@ -2151,7 +2349,7 @@ function pinBtn() {
   if (on) cls.push('selected');
   else if (typeOf(f) === 'S' && round.lastSufs.includes(f)) cls.push('streak-glow');
   if (round.hl && round.hl.includes(-1)) cls.push('hint-glow');
-  return `<button class="${cls.join(' ')}" data-pin>${PZ}${on ? `<i class="ord">${round.chain.indexOf(-1) + 1}</i>` : ''}<div class="tag">+${PIN_BONUS} Boost</div><div class="t">${esc(affixForm(f))}</div></button>`;
+  return `<button class="${cls.join(' ')}" data-pin aria-label="${esc(affixForm(f))}, +${PIN_BONUS} Boost">${PZ}${PLUS}${on ? `<i class="ord">${round.chain.indexOf(-1) + 1}</i>` : ''}<div class="t">${esc(affixForm(f))}</div></button>`;
 }
 // the word trail: one chip for each word played this level, then a faint slot for each play left
 const MELODY = [523, 587, 659, 784, 880, 1047];
@@ -2168,9 +2366,9 @@ function trailFly(word, quiet) {
   if (still || !to || !from.width) return;
   if (quiet) { trailWait = true; setTimeout(land, skip ? 0 : 450); return; }
   const b = to.getBoundingClientRect(), f = document.createElement('span');
-  f.className = 'trail-fly'; f.textContent = word; f.style.font = getComputedStyle(wt).font; document.body.appendChild(f);
-  const r = f.getBoundingClientRect(), dx = b.left + b.width / 2 - (from.left + from.width / 2), dy = b.top + b.height / 2 - (from.top + from.height / 2);
-  f.style.left = (from.left + from.width / 2 - r.width / 2) + 'px'; f.style.top = (from.top + from.height / 2 - r.height / 2) + 'px';
+  f.className = 'trail-fly'; f.textContent = word; f.style.font = getComputedStyle(wt).font; document.querySelector('.app').appendChild(f);
+  const o = f.parentElement.getBoundingClientRect(), r = f.getBoundingClientRect(), dx = b.left + b.width / 2 - (from.left + from.width / 2), dy = b.top + b.height / 2 - (from.top + from.height / 2);
+  f.style.left = (from.left - o.left + from.width / 2 - r.width / 2) + 'px'; f.style.top = (from.top - o.top + from.height / 2 - r.height / 2) + 'px';
   trailWait = true;
   f.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px, ${dy}px) scale(.42)`, opacity: .6 }], { duration: skip ? 60 : 460, easing: 'cubic-bezier(.5, 0, .3, 1)' }).onfinish = () => {
     f.remove(); land();
@@ -2184,7 +2382,7 @@ function renderPlay() {
   document.querySelector('.lvl-box').classList.toggle('eternity', !!(run && run.eternity));
   setHTML($('hudDots'), [0, 1, 2].map(i => `<i class="${i < posOf(r.n) ? 'done' : i === posOf(r.n) ? 'on' : ''}${i === 2 ? ' boss' : ''}"></i>`).join(''));
   document.querySelector('.lvl-box').classList.toggle('boss', !!r.boss);
-  const hv = $('hudVillain'); hv.hidden = !r.boss; if (r.boss) setHTML(hv, villain(r.boss.id));
+  $('hudVillain').hidden = true;
   $('mission').hidden = !r.boss; if (r.boss) setHTML($('mission'), `<span class="boss">${esc(r.boss.desc)}</span>`);
   $('playJokers').classList.toggle('off', bossIs('cut'));
   renderTrail();
@@ -2193,7 +2391,7 @@ function renderPlay() {
   $('progWrap').classList.toggle('daily', !!r.daily);
   if (r.daily && r.stars) { $('progWrap').style.setProperty('--s1', r.stars[0] / r.stars[2] * 100 + '%'); $('progWrap').style.setProperty('--s2', r.stars[1] / r.stars[2] * 100 + '%'); }
   coinTick(run.money);
-  $('playsLeft').textContent = `${r.plays} left`;
+  $('playsLeft').innerHTML = `<b>${r.plays}</b> left`; $('playsLeft').classList.toggle('last', r.plays === 1);
   $('discardNum').textContent = r.discards;
   $('hintNum').textContent = r.hints;
   renderJokers('playJokers');
@@ -2211,7 +2409,7 @@ function renderPlay() {
     if (snip) { setTimeout(() => { tone(2600, 0.025, 'square', 0.04); tone(1900, 0.03, 'square', 0.04, 0.03); buzz(8); }, 430); settleTitle.t = setTimeout(settleTitle, 1300); }
   }
   renderPlay.n = tiles.length;
-  $('wordTitle').classList.toggle('empty', !w);
+  $('wordTitle').classList.toggle('empty', !w); $('wordTitle').classList.toggle('long', w.length > 9); $('wordTitle').classList.toggle('xl', w.length > 12);
   $('wordTitle').classList.toggle('wave', !!w && w !== prevW);
   $('wordTitle').dataset.w = w;
   $('wordUnderline').style.background = w ? (last.fresh && !last.zero ? 'var(--gold)' : 'var(--muted)') : 'var(--panel-border)';
@@ -2223,7 +2421,7 @@ function renderPlay() {
   const wm = $('wordMean');
   if (wm.dataset.w !== w) {
     wm.classList.remove('is-new');
-    wm.innerHTML = !last ? '' : `<span class="pos">${POS_SHORT[last.entry.pos] || ''}</span>${last.entry.root ? 'root word: add a prefix or suffix' : esc(last.entry.def)}`;
+    wm.innerHTML = !last ? '' : `<span class="pos">${POS_SHORT[last.entry.pos] || ''}</span>${last.entry.root ? 'root word: add a prefix or suffix' : esc(defOf(last.entry))}${thLine(last.entry)}`;
     wm.dataset.w = w;
     if (w) bounce(wm, 'swap');
   }
@@ -2289,7 +2487,7 @@ function modal(title, html, buttons, locked, wide) {
   $('modalTitle').textContent = title;
   $('modalBody').innerHTML = html;
   modalBtns = buttons && buttons.length ? buttons : [{ label: 'Close', cls: 'btn-blue' }];
-  modalLocked = !!locked;
+  modalLocked = !!locked; $('modalBtns').hidden = false;
   $('modalBtns').innerHTML = modalBtns.map((b, i) => `<button class="btn ${b.cls || 'btn-slate'}" data-mb="${i}">${esc(b.label)}</button>`).join('');
   $('modalBg').classList.add('open');
 }
@@ -2352,9 +2550,9 @@ function drawTree() {
   svg.querySelectorAll('path').forEach(p => { p.style.setProperty('--len', p.getTotalLength()); });
 }
 function silhouette(e) {
-  const lastK = e.parts[e.parts.length - 1], lastP = showP(lastK), firstP = e.parts[0];
+  const lastK = e.parts[e.parts.length - 1], lastP = showP(lastK), firstP = showP(e.parts[0]);
   if (typeOf(lastK) === 'S' && e.word.endsWith(lastP)) return '•'.repeat(e.word.length - lastP.length) + lastP;
-  if (typeOf(firstP) === 'P') return firstP + '•'.repeat(e.word.length - firstP.length);
+  if (typeOf(e.parts[0]) === 'P') return firstP + '•'.repeat(e.word.length - firstP.length);
   return '•'.repeat(e.word.length);
 }
 const WORD_ORDER = [...new Set(Object.keys(FAM).sort().flatMap(r => FAM[r]))];
@@ -2407,13 +2605,15 @@ function howModal(after) {
     <p><b>6. Families.</b> Find every word with one root during a run (help › helper › helpful…) for bonus points and $.</p>
     <p><b>7. Gems.</b> <b>Amber</b> pays +$2. <b>Opal</b> becomes any prefix or suffix. <b>Crystal</b> gives ×2 Boost and comes back after a play, but may shatter. Buy Enchant cards in the Shop to get more.</p>
     <p><b>8. Rounds, stages and levels.</b> Each round has ${WIN_ANTE} stages, and each stage has 3 levels: Word Family, Affix Bonus, then a Boss. Beat all ${WIN_ANTE * 3} levels (Stage ${WIN_ANTE}) to finish the round. Then keep going in Eternity: goals keep rising, a boss every 3 levels, and your total score counts until you lose a level.</p>
-    <p><b>9. Stuck?</b> Hold any tile to see what it means. Undo, Discard to swap tiles, or use a Hint. Spelling changes as words grow: complete + ion → completion.</p>`,
+    <p><b>9. Review.</b> Words you have not made for a while come back in your hand. Make one again for +$1.</p>
+    <p><b>10. Stuck?</b> Hold any tile to see what it means. Undo, Discard to swap tiles, or use a Hint. Spelling changes as words grow: complete + ion → completion.</p>`,
     [{ label: 'Got it', cls: 'btn-blue', fn: typeof after === 'function' ? after : null }]);
 }
 function settingsModal(back) {
   const seg = (key, opts) => `<div class="seg">${opts.map(([v, l]) => `<button data-set="${key}" data-val="${v}" class="${String(crt[key]) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   const row = (l, s) => `<div class="set-row"><span>${l}</span>${s}</div>`;
-  const body = row('CRT screen', seg('on', [[true, 'On'], [false, 'Off']]))
+  const body = row('Animations', `<div class="seg"><button data-motion="1" class="${still ? '' : 'on'}">On</button><button data-motion="0" class="${still ? 'on' : ''}">Off</button></div>`)
+    + row('CRT screen', seg('on', [[true, 'On'], [false, 'Off']]))
     + (crt.on ? row('Strength', seg('level', [[1, 'Low'], [2, 'Med'], [3, 'High']]))
       + row('Scanlines', seg('scan', [[true, 'On'], [false, 'Off']]))
       + row('Flicker', seg('flick', [[true, 'On'], [false, 'Off']]))
@@ -2530,7 +2730,7 @@ document.querySelector('.shop-minis').addEventListener('click', e => {
 });
 $('shopStudy').addEventListener('click', e => {
   if (!e.target.closest('[data-learn]')) return;
-  const k = shop.study, l = run.lv[k] || 0, cost = 3 + l * 2;
+  const k = shop.study, l = run.lv[k] || 0, cost = exCost(3 + l * 2);
   if (run.money < cost) return;
   run.money -= cost; run.lv[k] = l + 1; shop.study = studyPick(shop.study);
   tone(988, 0.08); bounce($('shopCoinPill'), 'bump'); renderShop(); shopSay('study', `${CATS[k].n} is now level ${l + 2}. ${pick(SK.study)}`);
@@ -2538,15 +2738,15 @@ $('shopStudy').addEventListener('click', e => {
 $('shopEnchant').addEventListener('click', e => {
   if (!e.target.closest('[data-study]') || !shop.gem) return;
   const g = GEMS[shop.gem];
-  if (run.money < g.cost || run.enchants.length >= MAX_ENCHANTS) return;
-  run.money -= g.cost; run.enchants.push(shop.gem); shop.gem = null;
+  if (run.money < exCost(g.cost) || run.enchants.length >= MAX_ENCHANTS) return;
+  run.money -= exCost(g.cost); run.enchants.push(shop.gem); shop.gem = null;
   tone(988, 0.08); tone(1480, 0.14, 'sine', 0.1, 0.07); bounce($('shopCoinPill'), 'bump'); renderShop(); shopSay('enchant', `${g.name} enchant is ready for your next hand!`);
 });
 $('shopUpgrade').addEventListener('click', e => {
   const b = e.target.closest('[data-up]'); if (!b) return;
   const u = UBY[b.dataset.up];
-  if (!u || run.money < u.cost || hasUp(u.id)) return;
-  run.money -= u.cost; run.ups.push(u.id); shop.up = null;
+  if (!u || run.money < exCost(u.cost) || hasUp(u.id)) return;
+  run.money -= exCost(u.cost); run.ups.push(u.id); shop.up = null;
   tone(988, 0.08); tone(1480, 0.14, 'sine', 0.1, 0.07); bounce($('shopCoinPill'), 'bump'); renderShop(); shopSay('up', `${u.name} for the rest of this run!`);
 });
 $('btnReroll').addEventListener('click', () => { if (run.money < shop.reroll) return; run.money -= shop.reroll; shop.reroll++; rollShop(false); tone(600, 0.09); renderShop(); shopSay('reroll'); });
@@ -2555,6 +2755,7 @@ $('clrWords').addEventListener('click', e => { const rb = e.target.closest('[dat
 $('btnGoShop').addEventListener('click', () => {
   tone(900, 0.1);
   const next = run && run.won && !run.eternity && run.level === WIN_ANTE * 3 ? showWin : () => openShop();
+  if (tqOn() && round && !round.quizzed) { round.quizzed = true; quiz(() => $('btnGoShop').click()); return; }
   if (run && run.tutorial) finishTutorial();
   else if (round && round.boss && !round.rewarded) { round.rewarded = true; bossReward(next); }
   else next();
@@ -2564,17 +2765,69 @@ $('btnEternity').addEventListener('click', () => {
   [392, 523, 784].forEach((f, i) => tone(f, 0.2, 'triangle', 0.1, i * 0.1));
   openShop($('btnEternity'));
 });
-$('btnWinHome').addEventListener('click', () => { tone(620, 0.09); run = null; round = null; openRounds(); });
+$('btnWinHome').addEventListener('click', () => { tone(620, 0.09); const tq = tqOn(); run = null; round = null; if (tq) { goTo('title'); updateTitle(); } else openRounds(); });
+/* ---------- TOEIC questions: one sentence with a blank after every cleared level ----------
+   Missed questions come back first in a later run; then words like the ones just made; then the least seen */
+const QUIZ_PAY = 3;
+const QUIZ = TOEIC_QUIZ.trim().split('\n').map(l => { const [cat, s, a, o, th, why] = l.split('|'); return { cat: +cat, s, a, o: o.split(','), th, why }; });
+let tqStats = store.get('tqstats', { seen: {}, miss: [], right: 0, asked: 0 });
+function pickQuiz() {
+  const c = tqTopic(), used = run.tqUsed || (run.tqUsed = []);
+  let pool = QUIZ.filter(q => (c < 0 || q.cat === c) && !used.includes(q.a + q.cat));
+  if (!pool.length) { run.tqUsed = []; pool = QUIZ.filter(q => c < 0 || q.cat === c); }
+  const roots = new Set(round.levelWords.flatMap(w => BY_WORD.get(w).parts).filter(p => typeOf(p) === 'R'));
+  const near = q => { const e = BY_WORD.get(q.a.toLowerCase()); return e && e.parts.some(p => roots.has(p)) ? 1 : 0; };
+  const rank = q => (tqStats.miss.includes(q.a + q.cat) ? -100 : 0) - near(q) * 0.5 + (tqStats.seen[q.a + q.cat] || 0);
+  return shuffle(pool.slice()).sort((a, b) => rank(a) - rank(b))[0];
+}
+function quiz(next) {
+  const q = pickQuiz(), id = q.a + q.cat, opts = shuffle([q.a, ...q.o]);
+  run.tqUsed.push(id);
+  const [pre, post] = q.s.split('____');
+  modal('Fill in the blank', `<p class="qz-s">${esc(pre)}<span class="qz-gap" id="qzGap"></span>${esc(post)}</p>
+    <div class="qz-opts">${opts.map(o => `<button data-qz="${esc(o)}">${esc(o)}</button>`).join('')}</div>
+    <div class="qz-why" id="qzWhy" role="status" hidden></div>`, [{ label: 'Continue', cls: 'btn-blue', fn: () => { closeModal(); next(); } }], true, true);
+  $('modalBtns').hidden = true;
+  $('modalBody').querySelector('.qz-opts').addEventListener('click', e => {
+    const b = e.target.closest('[data-qz]'); if (!b || b.disabled) return;
+    const ok = b.dataset.qz === q.a;
+    $('modalBody').querySelectorAll('[data-qz]').forEach(x => { x.disabled = true; x.classList.add(x.dataset.qz === q.a ? 'yes' : x === b ? 'no' : 'dim'); });
+    const gap = $('qzGap'); gap.textContent = q.a; gap.classList.add('in');
+    run.tqAsked = (run.tqAsked || 0) + 1; tqStats.asked++; tqStats.seen[id] = (tqStats.seen[id] || 0) + 1;
+    tqStats.miss = tqStats.miss.filter(x => x !== id);
+    if (ok) { run.tqRight = (run.tqRight || 0) + 1; tqStats.right++; run.money += QUIZ_PAY; addXP(10); [659, 784, 1047].forEach((f, i) => tone(f, 0.16, 'triangle', 0.12, i * 0.07)); buzz(20); }
+    else { tqStats.miss.push(id); tone(220, 0.16, 'square', 0.05); }
+    store.set('tqstats', tqStats);
+    const why = $('qzWhy'); why.hidden = false;
+    why.innerHTML = `<b class="${ok ? 'ok' : 'bad'}">${ok ? `Correct! +$${QUIZ_PAY}` : `The answer is “${esc(q.a)}”`}</b><p lang="th">${esc(q.th)}</p><p lang="th" class="qz-tip">${esc(q.why)}</p>`;
+    $('modalBtns').hidden = false; $('modalBtns').querySelector('button').focus({ preventScroll: true });
+    const box = document.querySelector('.modal-box'); box.scrollTo({ top: box.scrollHeight, behavior: still ? 'auto' : 'smooth' });
+  });
+}
+function openToeic() {
+  const acc = tqStats.asked ? `<p class="center tq-acc">Questions right so far: <b>${tqStats.right} / ${tqStats.asked}</b></p>` : '';
+  const go = easy => () => { easyMode = easy; store.set('easy', easy); closeModal(); iris(() => startRun(TQ), $('btnToeic')); };
+  modal('TOEIC mode', `<ol class="tq-steps">${[...TOEIC_TOPICS, 'All topics'].map((t, i) => `<li><i>${i + 1}</i>${esc(t)}</li>`).join('')}</ol>
+    <p class="center">Build business words, then fill in a blank after every level. A right answer pays $${QUIZ_PAY}.</p>
+    <p class="center" lang="th">มีคำแปลและคำอธิบายภาษาไทย</p>${acc}
+    <p class="center tq-note">Practice only. Not made or endorsed by ETS, the owner of the TOEIC test.</p>`,
+    [{ label: 'Start', cls: 'btn-blue', fn: go(false) }, { label: 'Start on Easy', cls: 'btn-ghost', fn: go(true) }]);
+}
 /* ---------- round select: each round is a lesson topic; beat one to open the next ---------- */
-function openRounds() { renderRounds(); goTo('rounds'); }
+function renderMode() {
+  $('modeSeg').innerHTML = [[true, 'Easy'], [false, 'Normal']].map(([v, l]) => `<button data-easy="${v}" aria-pressed="${easyMode === v}" class="${easyMode === v ? 'on' : ''}">${l}</button>`).join('');
+  $('modeNote').textContent = easyMode ? 'Lower goals, plus an extra play and hint every level' : 'Full goals';
+}
+function openRounds() { renderMode(); renderRounds(); goTo('rounds'); }
 function renderRounds() {
-  const open = unlockedRound(), wins = store.get('wins', {}), rb = store.get('roundBest', {});
+  const wins = store.get('wins', {}), rb = store.get('roundBest', {});
   $('roundList').innerHTML = ROUNDS.map((R, k) => {
-    const locked = k > open, soon = !locked && !R.ready;
+    if (R.toeic) return ''; // it has its own button on the title screen
+    const locked = !roundOpen(k), soon = !locked && !R.ready;
     const status = locked ? `${icon('lock')}Beat ${esc(ROUNDS[k - 1].n)} to unlock`
       : soon ? 'Unlocked. Its words are on the way.'
       : wins[k] ? `Beaten ${wins[k]}×` : rb[k] >= WIN_ANTE * 3 ? 'Beaten' : rb[k] ? `Best: Stage ${anteOf(rb[k])} of ${WIN_ANTE}` : 'New';
-    return `<button class="round-card${locked ? ' locked' : ''}${soon ? ' soon' : ''}" data-round="${k}" style="--rc:${R.c};--i:${k}"${locked || soon ? ' aria-disabled="true"' : ''}>
+    return `${R.open && !ROUNDS[k - 1].open ? '<div class="round-more">More topics, open to everyone</div>' : ''}<button class="round-card${locked ? ' locked' : ''}${soon ? ' soon' : ''}" data-round="${k}" style="--rc:${R.c};--i:${k}"${locked || soon ? ' aria-disabled="true"' : ''}>
       <span class="rc-num">${k + 1}</span>
       <span class="rc-mid"><b>${esc(R.n)}</b><span class="rc-about">${esc(R.about)}</span><span class="rc-status">${status}</span></span>
       <span class="rc-cefr">${R.cefr}</span></button>`;
@@ -2583,10 +2836,11 @@ function renderRounds() {
 $('roundList').addEventListener('click', e => {
   const b = e.target.closest('[data-round]'); if (!b) return;
   const k = +b.dataset.round;
-  if (k > unlockedRound()) { toast(`Beat ${ROUNDS[k - 1].n} to unlock`); bounce(b, 'nope'); tone(220, 0.09, 'square', 0.05); return; }
+  if (!roundOpen(k)) { toast(`Beat ${ROUNDS[k - 1].n} to unlock`); bounce(b, 'nope'); tone(220, 0.09, 'square', 0.05); return; }
   if (!ROUNDS[k].ready) { toast('Words for this round are on the way'); return; }
   tone(620, 0.09); iris(() => startRun(k), b);
 });
+$('modeSeg').addEventListener('click', e => { const b = e.target.closest('[data-easy]'); if (!b) return; easyMode = b.dataset.easy === 'true'; store.set('easy', easyMode); tone(560, 0.06, 'sine', 0.07); renderMode(); });
 $('btnRoundsBack').addEventListener('click', () => { tone(520, 0.06); goTo('title'); });
 $('btnPlay').addEventListener('click', () => {
   tone(620, 0.09);
@@ -2598,6 +2852,13 @@ $('btnPlay').addEventListener('click', () => {
       { label: 'Skip to a run', cls: 'btn-ghost', fn: () => { closeModal(); startRun(); } }
     ], true);
   } else openRounds();
+});
+$('btnToeic').addEventListener('click', () => {
+  tone(620, 0.09); if (LOG && !player) { askPlayer(() => $('btnToeic').click()); return; }
+  if (store.get('seen', false)) { openToeic(); return; }
+  store.set('seen', true);
+  modal('New to Morpho?', '<p class="center">A 1-minute tutorial shows you how to grow words and score.</p>', [
+    { label: 'Play the tutorial', cls: 'btn-blue', fn: startTutorial }, { label: 'Skip to TOEIC', cls: 'btn-ghost', fn: openToeic }], true);
 });
 $('btnDaily').addEventListener('click', () => { tone(620, 0.09); if (LOG && !player) { askPlayer(() => $('btnDaily').click()); return; } startDaily(); });
 $('playerTag').addEventListener('click', () => askPlayer());
@@ -2611,7 +2872,7 @@ $('btnSettings').addEventListener('click', () => { tone(500, 0.07); settingsModa
 applyCrt();
 applyStyle();
 $('btnReset').addEventListener('click', () => modal('Reset progress?', '<p>This clears your Collection and best level on this device.</p>', [
-  { label: 'Reset', cls: 'btn-red', fn: () => { wordbook = new Set(); best = { level: 0 }; store.set('wordbook', []); store.set('best', best); store.set('unlocked', 0); store.set('roundBest', {}); store.set('wins', {}); try { localStorage.removeItem('morpho2_eternity'); } catch (e) {} closeModal(); updateTitle(); toast('Progress reset'); } },
+  { label: 'Reset', cls: 'btn-red', fn: () => { wordbook = new Set(); best = { level: 0 }; wordClock = 0; lastMade = {}; missed = []; store.set('wordclock', 0); store.set('lastmade', {}); store.set('missed', []); tqStats = { seen: {}, miss: [], right: 0, asked: 0 }; store.set('tqstats', tqStats); try { localStorage.removeItem('morpho2_eternitytq'); } catch (e) {} store.set('wordbook', []); store.set('best', best); store.set('unlocked', 0); store.set('roundBest', {}); store.set('wins', {}); try { localStorage.removeItem('morpho2_eternity'); } catch (e) {} closeModal(); updateTitle(); toast('Progress reset'); } },
   { label: 'Cancel', cls: 'btn-ghost' }
 ]));
 $('modalBody').addEventListener('click', e => {
@@ -2622,6 +2883,7 @@ $('modalBody').addEventListener('click', e => {
   const lk = e.target.closest('[data-lock]'); if (lk) { toast(`${lk.dataset.lock} to unlock this`); tone(220, 0.08, 'square', 0.05); return; }
   const sk = e.target.closest('[data-skin]'); if (sk) { style.skin = sk.dataset.skin; store.set('style', style); applyStyle(); tone(660, 0.06, 'sine', 0.07); settingsModal(settingsModal.back); return; }
   const ms = e.target.closest('[data-masc]'); if (ms) { style.mascot = ms.dataset.masc; store.set('style', style); tone(660, 0.06, 'sine', 0.07); settingsModal(settingsModal.back); return; }
+  const mo = e.target.closest('[data-motion]'); if (mo) { setMotion(mo.dataset.motion === '1'); tone(520, 0.05, 'sine', 0.06); settingsModal(settingsModal.back); return; }
   const mu = e.target.closest('[data-music]');
   if (mu) { MUS.on = mu.dataset.music === '1'; store.set('music', MUS.on); if (MUS.on && musicFits()) musicStart(); else musicStop(); settingsModal(settingsModal.back); return; }
   const tb = e.target.closest('[data-tab]'); if (tb) { collectionModal(tb.dataset.tab); return; }
@@ -2629,7 +2891,7 @@ $('modalBody').addEventListener('click', e => {
   const tb2 = e.target.closest('[data-tutnext]'); if (tb2) return;
   const rw = e.target.closest('[data-reward]'); if (rw) { takeReward(+rw.dataset.reward); return; }
   const w = e.target.closest('[data-def]'); if (!w) return;
-  const en = BY_WORD.get(w.dataset.def); if (en) toast(`${en.word} (${POS_NAME[en.pos]}): ${en.def}${playCount[en.word] ? ` · played ×${playCount[en.word]}` : ''}`);
+  const en = BY_WORD.get(w.dataset.def); if (en) toast(`${en.word} (${POS_NAME[en.pos]}): ${defOf(en)}${playCount[en.word] ? ` · played ×${playCount[en.word]}` : ''}`);
 });
 $('coach').addEventListener('pointerdown', () => { if (busy) skip = true; });
 $('coach').addEventListener('click', e => {
@@ -2650,6 +2912,7 @@ function boot(data) {
   if (data && data.run && data.run.v === 2 && !data.run.tutorial && data.round && data.round.slotType) {
     run = data.run; shop = data.shop || null; uid = data.uid || uid;
     round = { ...data.round, played: new Set(data.round.played), dmode: false, dsel: [] };
+    if (tqOn()) useToeic();
     if (data.screen === 'screen-shop' && shop) { goTo('shop'); return; }
     if (data.screen === 'screen-play') { goTo('play'); return; }
   }
@@ -2659,3 +2922,30 @@ window.claude?.hot?.snapshot?.(snapshot);
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 window.__morpho = { get ACT() { return ACT; }, BY_WORD, MORPHS, useRound, showWin, openRounds, ROUNDS, startDaily, dayKey, get xp() { return xp; }, addXP, get style() { return style; }, get mus() { return MUS; }, get run() { return run; }, get round() { return round; }, get shop() { return shop; }, WORDS, FAM, wordFor, findWords, scoreChain, chainTiles, startRun, startTutorial, get tut() { return tut; }, tryAdd, play, pathSeq, tapTile, discard, target, JBY };
 }
+
+/* ---------- phone feel: keep the browser's own gestures out of the game ---------- */
+(() => {
+  const field = t => t && t.closest && t.closest('input, textarea');
+  const stop = e => { if (!field(e.target) && e.cancelable) e.preventDefault(); };
+  ['contextmenu', 'selectstart', 'dragstart', 'dblclick'].forEach(n => document.addEventListener(n, stop));
+  // pinch zoom (Safari sends its own gesture events)
+  ['gesturestart', 'gesturechange'].forEach(n => document.addEventListener(n, e => e.preventDefault(), { passive: false }));
+  // a drag scrolls a list only while that list has room to move; otherwise it would drag the whole page
+  let x0 = 0, y0 = 0;
+  document.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!e.cancelable) return;
+    if (e.touches.length > 1) { e.preventDefault(); return; }
+    const dx = e.touches[0].clientX - x0, dy = e.touches[0].clientY - y0;
+    if (Math.hypot(dx, dy) < 6 || field(e.target)) return;   // a shaky tap is still a tap
+    if (Math.abs(dy) >= Math.abs(dx)) for (let n = e.target; n && n !== document.body; n = n.parentElement) {
+      const room = n.scrollHeight - n.clientHeight;
+      if (room > 1 && /auto|scroll/.test(getComputedStyle(n).overflowY) && (dy > 0 ? n.scrollTop > 0 : n.scrollTop < room - 1)) return;
+    }
+    e.preventDefault();
+  }, { passive: false });
+  // back to the top-left corner after the keyboard closes or the phone turns
+  const home = () => { if (!field(document.activeElement)) window.scrollTo(0, 0); };
+  window.addEventListener('resize', home);
+  document.addEventListener('focusout', () => setTimeout(home, 120));
+})();
