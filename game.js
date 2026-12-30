@@ -486,14 +486,6 @@ const WORDS = [], BY_WORD = new Map();
 const RND = {}, SHOW = { en2: 'en', ate2: 'ate', post2: 'post' };
 const showP = t => SHOW[t] || t;
 ROUND_MORPHS.forEach((m, k) => { if (m) for (const t in m) { MORPHS[t] = m[t]; RND[t] = k; } });
-// TOEIC mode is a round of its own (index 8) with its own button; its words carry a topic and a Thai meaning
-const TQ = 8, ROOT_TH = {};
-for (const t in TOEIC_MORPHS) if (!MORPHS[t]) { MORPHS[t] = TOEIC_MORPHS[t]; RND[t] = TQ; }
-TOEIC_WORDS.trim().split('\n').forEach(l => {
-  if (l[0] !== '@') return;
-  const [r, pos, th] = l.slice(1).split('|'); ROOT_TH[r] = th;
-  if (!MORPHS[r]) { MORPHS[r] = ['R', '', { n: 'noun', v: 'verb', adj: 'adj' }[pos]]; RND[r] = TQ; }
-});
 // one-syllable roots that double their last letter before a vowel: sad → sadden, stop → stoppable
 const DOUBLE = new Set(['sad', 'stop', 'run', 'swim', 'win', 'begin', 'shop', 'plan', 'fit', 'big', 'hot', 'wet', 'cancel']);
 // Spelling when a suffix is added: complete+ion → completion · happy+ness → happiness · reasonable+ly → reasonably · manage+able → manageable
@@ -504,13 +496,6 @@ function joinParts(a, b, prev = '') {
   b = showP(b);
   const root = MORPHS[prev] && MORPHS[prev][0] === 'R' ? prev : '';
   if (a === 'judge' && b === 'ment') return 'judgment';
-  // roots that change inside: apply → applicant · compete → competitor · consume → consumption · satisfy → satisfaction
-  if (/apply$/.test(a) && /^a/.test(b)) return a.slice(0, -1) + 'ic' + b;
-  if (/compete$/.test(a) && /^(or|ion|ive)$/.test(b)) return a.slice(0, -1) + 'it' + b;
-  if (/consume$/.test(a) && b === 'ion') return a.slice(0, -1) + 'ption';
-  if (/satisfy$/.test(a) && /^(ion|ory)$/.test(b)) return a.slice(0, -1) + 'act' + b;
-  if (/negotiate$/.test(a) && b === 'able') return a.slice(0, -3) + b;
-  if (b === 'cy') return a.replace(/te?$/, '') + b;
   if (root === 'true' && b === 'th') return a.slice(0, -1) + b;
   if (/^[^aeiou]+y$/.test(root)) return a + b;
   if (/ce$/.test(root) && b === 'al') return a.slice(0, -1) + 'ial';
@@ -549,16 +534,6 @@ EXTRA_WORDS.trim().split('\n').forEach(line => {
   const e = { word, parts: ps, pos, def, round: rd - 1 };
   WORDS.push(e); BY_WORD.set(word, e);
 });
-// TOEIC words: a word another round already has keeps its entry there and only gains a topic, a business meaning and Thai
-{ let cat = 0;
-  TOEIC_WORDS.trim().split('\n').forEach(l => {
-    if (l[0] === '#') { cat = +l[1]; return; }
-    if (l[0] === '@') return;
-    const [p, pos, def, th] = l.split('|'), ps = p.split('-'), word = spellSteps(ps)[ps.length - 1];
-    let e = BY_WORD.get(word);
-    if (!e) { e = { word, parts: ps, pos, def, round: TQ }; WORDS.push(e); BY_WORD.set(word, e); }
-    if (!e.tq) e.tq = { cat, def, th, pos };
-  }); }
 [...wordbook].forEach(w => { if (!BY_WORD.has(w)) wordbook.delete(w); });
 const typeOf = t => MORPHS[t][0];
 const TYPE_NAME = { P: 'prefix', R: 'root', S: 'suffix' };
@@ -587,16 +562,8 @@ function useWords(words) {
   const affixes = [...pool.P, ...pool.S].filter(t => n[t] >= (famMin === 4 ? 5 : 8));
   ACT = { words, pool, use, fam, families, affixes };
 }
-const useRound = k => k === TQ ? useToeic() : useWords(WORDS.filter(e => e.round === k));
-// TOEIC: stages 1 to 4 each deal one topic, stage 5 and Eternity mix all four
-const tqOn = () => !!run && run.round === TQ && !run.tutorial && !run.daily;
-const tqTopic = () => tqOn() && !run.eternity && anteOf(run.level) <= TOEIC_TOPICS.length ? anteOf(run.level) - 1 : -1;
-const useToeic = () => { const c = tqTopic(); useWords(WORDS.filter(e => e.tq && (c < 0 || e.tq.cat === c))); };
-// a word's meaning: in TOEIC mode the business meaning, with Thai under it
-const defOf = e => tqOn() && e.tq ? e.tq.def : e.def;
-const thOf = e => !tqOn() ? '' : e.root ? ROOT_TH[e.word] || '' : e.tq ? e.tq.th : '';
-const thLine = e => { const t = thOf(e); return t ? `<span class="th" lang="th">${esc(t)}</span>` : ''; };
-const useEternity = () => run.round === TQ ? useToeic() : useWords(WORDS.filter(e => e.round <= unlockedRound() || e.round === (run.round || 0)));
+const useRound = k => useWords(WORDS.filter(e => e.round === k));
+const useEternity = () => useWords(WORDS.filter(e => e.round <= unlockedRound() || e.round === (run.round || 0)));
 useRound(0);
 // Collection milestone: every 25 words found adds $1 to the start of every run
 const startBonus = () => Math.min(17, Math.floor(wordbook.size / 25));
@@ -843,8 +810,7 @@ const ROUNDS = [
   { n: 'Society & Environment', cefr: 'C1', c: '#9A88FF', tint: 'rgba(154,136,255,.09)', about: 'Communities, nature and our planet', goal: 1.15 },
   { n: 'Health & Science', cefr: 'B2', c: '#5CC8FF', tint: 'rgba(92,200,255,.07)', about: 'The body, medicine and the lab', open: true },
   { n: 'Education & Career', cefr: 'B2+', c: '#FF9166', tint: 'rgba(255,145,102,.07)', about: 'Studying, skills and jobs', open: true },
-  { n: 'Travel & Places', cefr: 'C1', c: '#4FE3D5', tint: 'rgba(79,227,213,.07)', about: 'Trips, cities, regions and history', open: true },
-  { n: 'TOEIC', cefr: 'B1-C1', c: '#CFEC13', tint: 'rgba(207,236,19,.06)', about: 'Business words with exam-style questions', open: true, ready: true, toeic: true }
+  { n: 'Travel & Places', cefr: 'C1', c: '#4FE3D5', tint: 'rgba(79,227,213,.07)', about: 'Trips, cities, regions and history', open: true }
 ];
 // players from before rounds: their best run counts for round 1, and having reached level 15 opens round 2
 if (store.get('roundBest', null) === null && best.level) store.set('roundBest', { 0: best.level });
@@ -861,10 +827,9 @@ function noteRoundBest() {
   if (run.level > (rb[k] || 0)) { rb[k] = run.level; store.set('roundBest', rb); }
 }
 // Eternity keeps the furthest level reached, then the higher total score
-const etKey = () => run && run.round === TQ ? 'eternitytq' : 'eternity';
 function saveEternity() {
-  const eb = store.get(etKey(), { level: 0, score: 0 }), better = run.level > eb.level || (run.level === eb.level && run.total > eb.score);
-  if (better) store.set(etKey(), { level: run.level, score: run.total });
+  const eb = store.get('eternity', { level: 0, score: 0 }), better = run.level > eb.level || (run.level === eb.level && run.total > eb.score);
+  if (better) store.set('eternity', { level: run.level, score: run.total });
   return better;
 }
 // Harder vocabulary: longer roots are rarer, more academic words. Later antes lean on them.
@@ -1165,7 +1130,6 @@ function levelGoal(n) {
 }
 function startRound() {
   const n = run.level, a = anteOf(n);
-  if (tqOn()) useToeic();
   if (posOf(n) < 2 && !run.nextBoss) run.nextBoss = drawBoss();
   const boss = posOf(n) === 2 ? takeBoss() : null;
   const kind = boss ? 'mix' : posOf(n) === 0 ? 'root' : 'affix';
@@ -1230,7 +1194,7 @@ function levelIntro0() {
   const r = round, f = r.fixed, p = posOf(r.n);
   const dots = ['Family', 'Affix', 'Boss'].map((n, i) => `<span class="${i < p ? 'done' : i === p ? 'on' : ''}${i === 2 ? ' boss' : ''}"><i></i>${n}</span>`).join('');
   const line = r.kind === 'root' ? '' : `Use <span class="pin">${esc(affixForm(f))}</span> for +${PIN_BONUS} Boost`;
-  modal(stageLevel(r.n), `<div class="intro-round">${esc(roundName())}${tqOn() && !run.eternity ? ` · ${tqTopic() < 0 ? 'All topics' : esc(TOEIC_TOPICS[tqTopic()])}` : ''}${run.easy ? ' · Easy' : ''}</div><div class="ante-dots">${dots}</div><div class="goal-hl"><span>Goal</span><b>${r.target.toLocaleString()}</b></div>${line ? `<p class="center intro-line">${line}</p>` : ''}`, [{ label: 'Start', cls: 'btn-blue' }]);
+  modal(stageLevel(r.n), `<div class="intro-round">${esc(roundName())}${run.easy ? ' · Easy' : ''}</div><div class="ante-dots">${dots}</div><div class="goal-hl"><span>Goal</span><b>${r.target.toLocaleString()}</b></div>${line ? `<p class="center intro-line">${line}</p>` : ''}`, [{ label: 'Start', cls: 'btn-blue' }]);
 }
 function refill(idxs) {
   noteCould();
@@ -1485,7 +1449,7 @@ function hint() {
   const h = pick(unseen.length ? unseen : f), seq = pathSeq(h.entry, fam() ? round.fixed : null);
   round.hints--; clearChain(); round.dmode = false;
   round.hl = h.idxs.slice(); if (h.usesPin && !fam()) round.hl.push(-1);
-  round.msg = `<b>Hint:</b> a word that means “${esc(defOf(h.entry))}”${thOf(h.entry) ? ` (${esc(thOf(h.entry))})` : ''}.${seq && !fam() ? ` Start with <b>${esc(seq[0])}</b>.` : ''}`;
+  round.msg = `<b>Hint:</b> a word that means “${esc(h.entry.def)}”.${seq && !fam() ? ` Start with <b>${esc(seq[0])}</b>.` : ''}`;
   tone(700, 0.09); bounce($('btnHint'), 'lit'); renderPlay();
 }
 
@@ -1913,7 +1877,7 @@ function winRound(wait = 0) {
   if (won) { run.won = true; setTimeout(() => confetti(90), 700); }
   $('clrHdr').textContent = won ? 'Final boss down!' : round.boss ? `Stage ${anteOf(run.level)} cleared!` : `Level ${posOf(run.level) + 1} clear!`;
   $('clrWhere').textContent = run.tutorial ? '' : `${roundName()} · Stage ${anteOf(run.level)}`;
-  $('btnGoShop').textContent = run.tutorial ? 'Finish tutorial' : tqOn() ? 'Answer for $' + QUIZ_PAY : round.boss ? 'Claim boss reward' : 'Go to Shop';
+  $('btnGoShop').textContent = run.tutorial ? 'Finish tutorial' : round.boss ? 'Claim boss reward' : 'Go to Shop';
   $('clrRows').innerHTML = lines.map(l => `<div class="pay-row wait" data-l="${esc(l[0])}" data-a="+$${l[1]}"><span></span><span class="amt"></span></div>`).join('')
     + `<div class="pay-row total wait" data-l="You now have"><span></span><span class="amt" id="clrTotal">$${run.money - total}</span></div>`;
   const shown = [...new Set(round.newWords.length ? round.newWords : round.levelWords)].slice(-5);
@@ -2026,25 +1990,24 @@ function showWin() {
   addXP(150);
   $('winRound').textContent = ROUNDS[k].n; $('winRound').style.color = ROUNDS[k].c;
   const nx = k + 1, was = unlockedRound(), un = $('winUnlock');
-  const step = !ROUNDS[k].open && nx <= LAST_STEP && nx > was, left = ROUNDS.filter((R, i) => !R.toeic && !roundBeaten(i)).length;
+  const step = !ROUNDS[k].open && nx <= LAST_STEP && nx > was, left = ROUNDS.filter((_, i) => !roundBeaten(i)).length;
   if (step) store.set('unlocked', nx);
   un.style.setProperty('--rc', ROUNDS[step ? nx : k].c);
-  un.innerHTML = k === TQ ? 'Play again for new questions, or go on into Eternity' : !step ? (left ? `<b>${left}</b> more round${left === 1 ? '' : 's'} to beat them all` : '')
+  un.innerHTML = !step ? (left ? `<b>${left}</b> more round${left === 1 ? '' : 's'} to beat them all` : '')
     : `New round unlocked: <b>${esc(ROUNDS[nx].n)}</b>${ROUNDS[nx].ready ? '' : '. Its words are on the way.'}`;
   $('winStats').innerHTML = [
     ['Levels cleared', `${WIN_ANTE * 3} / ${WIN_ANTE * 3}`],
     ['Words made', run.found.length],
     ['Families completed', run.famDone.length],
-    ...(k === TQ ? [['Questions right', `${run.tqRight || 0} / ${run.tqAsked || 0}`]] : []),
     ['Round bonus', '+150 XP']
   ].map(([l, v]) => `<div class="pay-row"><span>${l}</span><span class="amt">${v}</span></div>`).join('');
   $('winJokers').innerHTML = run.jokers.map(id => `<span class="wj">${face(JBY[id])}</span>`).join('');
   $('winJokers').hidden = !run.jokers.length;
-  const eb = store.get(etKey(), null);
+  const eb = store.get('eternity', null);
   $('winBest').textContent = eb ? `Your best: Stage ${anteOf(eb.level)}, ${eb.score.toLocaleString()} points` : '';
   $('winScore').textContent = '0';
   // every round beaten: the whole game is done, so the card becomes a certificate the student can keep
-  const fin = !left && k !== TQ;
+  const fin = !left;
   document.querySelector('.win-card').classList.toggle('final', fin);
   document.querySelector('.win-title').textContent = fin ? 'Morpho complete!' : 'Round complete!';
   $('winRound').textContent = fin ? 'Every round beaten' : ROUNDS[k].n;
@@ -2055,7 +2018,7 @@ function showWin() {
     const fams = store.get('famsCol', []).length, rk = RANKS[rankOf(xp)].n;
     const day = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
     $('winCert').innerHTML = `<div class="wc-eyebrow">Certificate of</div><div class="wc-title">Word Mastery</div>
-      <div class="wc-rounds">${ROUNDS.filter(R => !R.toeic).map(R => `<span style="--rc:${R.c}"><i></i>${esc(R.n)}</span>`).join('')}</div>
+      <div class="wc-rounds">${ROUNDS.map(R => `<span style="--rc:${R.c}"><i></i>${esc(R.n)}</span>`).join('')}</div>
       <div class="wc-stats"><div><b>${wordbook.size.toLocaleString()}</b><span>words collected</span></div><div><b>${fams}</b><span>families completed</span></div><div><b>${esc(rk)}</b><span>rank</span></div></div>
       <div class="wc-date">${day}</div>`;
   }
@@ -2096,12 +2059,12 @@ function loseRun() {
   store.set('best', best);
   noteRoundBest();
   run.total = (run.total || 0) + round.score;
-  const newBest = run.eternity && saveEternity(), eb = store.get(etKey(), null);
+  const newBest = run.eternity && saveEternity(), eb = store.get('eternity', null);
   const sc = round.score, tg = round.target, short = Math.max(0, tg - sc), pct = Math.min(1, sc / tg), close = pct >= 0.8;
   const top = bestInHand();
   const lost = missedWords();
   missed = [...new Set([...lost, ...missed])].slice(0, 30); store.set('missed', missed);
-  const list = lost.length ? `<div class="could"><div class="could-h">Words you could have made</div>${lost.map(w => { const e = BY_WORD.get(w); return `<div class="could-w"><b>${esc(w)}</b><small>${POS_NAME[e.pos]}</small><span>${esc(defOf(e))}${thOf(e) ? ` · ${esc(thOf(e))}` : ''}</span></div>`; }).join('')}</div>` : '';
+  const list = lost.length ? `<div class="could"><div class="could-h">Words you could have made</div>${lost.map(w => { const e = BY_WORD.get(w); return `<div class="could-w"><b>${esc(w)}</b><small>${POS_NAME[e.pos]}</small><span>${esc(e.def)}</span></div>`; }).join('')}</div>` : '';
   const tip = top && top.total < short && lost.length ? '' : top ? `<p class="miss-best"><b>${esc(top.word)}</b> was still in your hand: <b>${top.total.toLocaleString()}</b> points.${top.total >= short ? ' <span class="won">That would have won it!</span>' : ''}</p>` : '<p class="miss-best">No words were left in your hand.</p>';
   modal(run.eternity ? (newBest ? 'New Eternity best!' : 'Eternity over') : close ? 'So close!' : 'Out of plays', `<div class="lose-mascot">${mascot('sad')}</div><div class="miss"><div class="miss-num">${close ? 'Only ' : ''}<b>${short.toLocaleString()}</b> short</div>
     <div class="miss-bar"><i style="width:${(pct * 100).toFixed(1)}%"></i><span>${sc.toLocaleString()} / ${tg.toLocaleString()}</span></div></div>${tip}${list}${fbHTML('lose')}
@@ -2409,7 +2372,7 @@ function renderPlay() {
     if (snip) { setTimeout(() => { tone(2600, 0.025, 'square', 0.04); tone(1900, 0.03, 'square', 0.04, 0.03); buzz(8); }, 430); settleTitle.t = setTimeout(settleTitle, 1300); }
   }
   renderPlay.n = tiles.length;
-  $('wordTitle').classList.toggle('empty', !w); $('wordTitle').classList.toggle('long', w.length > 9); $('wordTitle').classList.toggle('xl', w.length > 12);
+  $('wordTitle').classList.toggle('empty', !w); $('wordTitle').classList.toggle('long', w.length > 9);
   $('wordTitle').classList.toggle('wave', !!w && w !== prevW);
   $('wordTitle').dataset.w = w;
   $('wordUnderline').style.background = w ? (last.fresh && !last.zero ? 'var(--gold)' : 'var(--muted)') : 'var(--panel-border)';
@@ -2421,7 +2384,7 @@ function renderPlay() {
   const wm = $('wordMean');
   if (wm.dataset.w !== w) {
     wm.classList.remove('is-new');
-    wm.innerHTML = !last ? '' : `<span class="pos">${POS_SHORT[last.entry.pos] || ''}</span>${last.entry.root ? 'root word: add a prefix or suffix' : esc(defOf(last.entry))}${thLine(last.entry)}`;
+    wm.innerHTML = !last ? '' : `<span class="pos">${POS_SHORT[last.entry.pos] || ''}</span>${last.entry.root ? 'root word: add a prefix or suffix' : esc(last.entry.def)}`;
     wm.dataset.w = w;
     if (w) bounce(wm, 'swap');
   }
@@ -2487,7 +2450,7 @@ function modal(title, html, buttons, locked, wide) {
   $('modalTitle').textContent = title;
   $('modalBody').innerHTML = html;
   modalBtns = buttons && buttons.length ? buttons : [{ label: 'Close', cls: 'btn-blue' }];
-  modalLocked = !!locked; $('modalBtns').hidden = false;
+  modalLocked = !!locked;
   $('modalBtns').innerHTML = modalBtns.map((b, i) => `<button class="btn ${b.cls || 'btn-slate'}" data-mb="${i}">${esc(b.label)}</button>`).join('');
   $('modalBg').classList.add('open');
 }
@@ -2755,7 +2718,6 @@ $('clrWords').addEventListener('click', e => { const rb = e.target.closest('[dat
 $('btnGoShop').addEventListener('click', () => {
   tone(900, 0.1);
   const next = run && run.won && !run.eternity && run.level === WIN_ANTE * 3 ? showWin : () => openShop();
-  if (tqOn() && round && !round.quizzed) { round.quizzed = true; quiz(() => $('btnGoShop').click()); return; }
   if (run && run.tutorial) finishTutorial();
   else if (round && round.boss && !round.rewarded) { round.rewarded = true; bossReward(next); }
   else next();
@@ -2765,54 +2727,7 @@ $('btnEternity').addEventListener('click', () => {
   [392, 523, 784].forEach((f, i) => tone(f, 0.2, 'triangle', 0.1, i * 0.1));
   openShop($('btnEternity'));
 });
-$('btnWinHome').addEventListener('click', () => { tone(620, 0.09); const tq = tqOn(); run = null; round = null; if (tq) { goTo('title'); updateTitle(); } else openRounds(); });
-/* ---------- TOEIC questions: one sentence with a blank after every cleared level ----------
-   Missed questions come back first in a later run; then words like the ones just made; then the least seen */
-const QUIZ_PAY = 3;
-const QUIZ = TOEIC_QUIZ.trim().split('\n').map(l => { const [cat, s, a, o, th, why] = l.split('|'); return { cat: +cat, s, a, o: o.split(','), th, why }; });
-let tqStats = store.get('tqstats', { seen: {}, miss: [], right: 0, asked: 0 });
-function pickQuiz() {
-  const c = tqTopic(), used = run.tqUsed || (run.tqUsed = []);
-  let pool = QUIZ.filter(q => (c < 0 || q.cat === c) && !used.includes(q.a + q.cat));
-  if (!pool.length) { run.tqUsed = []; pool = QUIZ.filter(q => c < 0 || q.cat === c); }
-  const roots = new Set(round.levelWords.flatMap(w => BY_WORD.get(w).parts).filter(p => typeOf(p) === 'R'));
-  const near = q => { const e = BY_WORD.get(q.a.toLowerCase()); return e && e.parts.some(p => roots.has(p)) ? 1 : 0; };
-  const rank = q => (tqStats.miss.includes(q.a + q.cat) ? -100 : 0) - near(q) * 0.5 + (tqStats.seen[q.a + q.cat] || 0);
-  return shuffle(pool.slice()).sort((a, b) => rank(a) - rank(b))[0];
-}
-function quiz(next) {
-  const q = pickQuiz(), id = q.a + q.cat, opts = shuffle([q.a, ...q.o]);
-  run.tqUsed.push(id);
-  const [pre, post] = q.s.split('____');
-  modal('Fill in the blank', `<p class="qz-s">${esc(pre)}<span class="qz-gap" id="qzGap"></span>${esc(post)}</p>
-    <div class="qz-opts">${opts.map(o => `<button data-qz="${esc(o)}">${esc(o)}</button>`).join('')}</div>
-    <div class="qz-why" id="qzWhy" role="status" hidden></div>`, [{ label: 'Continue', cls: 'btn-blue', fn: () => { closeModal(); next(); } }], true, true);
-  $('modalBtns').hidden = true;
-  $('modalBody').querySelector('.qz-opts').addEventListener('click', e => {
-    const b = e.target.closest('[data-qz]'); if (!b || b.disabled) return;
-    const ok = b.dataset.qz === q.a;
-    $('modalBody').querySelectorAll('[data-qz]').forEach(x => { x.disabled = true; x.classList.add(x.dataset.qz === q.a ? 'yes' : x === b ? 'no' : 'dim'); });
-    const gap = $('qzGap'); gap.textContent = q.a; gap.classList.add('in');
-    run.tqAsked = (run.tqAsked || 0) + 1; tqStats.asked++; tqStats.seen[id] = (tqStats.seen[id] || 0) + 1;
-    tqStats.miss = tqStats.miss.filter(x => x !== id);
-    if (ok) { run.tqRight = (run.tqRight || 0) + 1; tqStats.right++; run.money += QUIZ_PAY; addXP(10); [659, 784, 1047].forEach((f, i) => tone(f, 0.16, 'triangle', 0.12, i * 0.07)); buzz(20); }
-    else { tqStats.miss.push(id); tone(220, 0.16, 'square', 0.05); }
-    store.set('tqstats', tqStats);
-    const why = $('qzWhy'); why.hidden = false;
-    why.innerHTML = `<b class="${ok ? 'ok' : 'bad'}">${ok ? `Correct! +$${QUIZ_PAY}` : `The answer is “${esc(q.a)}”`}</b><p lang="th">${esc(q.th)}</p><p lang="th" class="qz-tip">${esc(q.why)}</p>`;
-    $('modalBtns').hidden = false; $('modalBtns').querySelector('button').focus({ preventScroll: true });
-    const box = document.querySelector('.modal-box'); box.scrollTo({ top: box.scrollHeight, behavior: still ? 'auto' : 'smooth' });
-  });
-}
-function openToeic() {
-  const acc = tqStats.asked ? `<p class="center tq-acc">Questions right so far: <b>${tqStats.right} / ${tqStats.asked}</b></p>` : '';
-  const go = easy => () => { easyMode = easy; store.set('easy', easy); closeModal(); iris(() => startRun(TQ), $('btnToeic')); };
-  modal('TOEIC mode', `<ol class="tq-steps">${[...TOEIC_TOPICS, 'All topics'].map((t, i) => `<li><i>${i + 1}</i>${esc(t)}</li>`).join('')}</ol>
-    <p class="center">Build business words, then fill in a blank after every level. A right answer pays $${QUIZ_PAY}.</p>
-    <p class="center" lang="th">มีคำแปลและคำอธิบายภาษาไทย</p>${acc}
-    <p class="center tq-note">Practice only. Not made or endorsed by ETS, the owner of the TOEIC test.</p>`,
-    [{ label: 'Start', cls: 'btn-blue', fn: go(false) }, { label: 'Start on Easy', cls: 'btn-ghost', fn: go(true) }]);
-}
+$('btnWinHome').addEventListener('click', () => { tone(620, 0.09); run = null; round = null; openRounds(); });
 /* ---------- round select: each round is a lesson topic; beat one to open the next ---------- */
 function renderMode() {
   $('modeSeg').innerHTML = [[true, 'Easy'], [false, 'Normal']].map(([v, l]) => `<button data-easy="${v}" aria-pressed="${easyMode === v}" class="${easyMode === v ? 'on' : ''}">${l}</button>`).join('');
@@ -2822,7 +2737,6 @@ function openRounds() { renderMode(); renderRounds(); goTo('rounds'); }
 function renderRounds() {
   const wins = store.get('wins', {}), rb = store.get('roundBest', {});
   $('roundList').innerHTML = ROUNDS.map((R, k) => {
-    if (R.toeic) return ''; // it has its own button on the title screen
     const locked = !roundOpen(k), soon = !locked && !R.ready;
     const status = locked ? `${icon('lock')}Beat ${esc(ROUNDS[k - 1].n)} to unlock`
       : soon ? 'Unlocked. Its words are on the way.'
@@ -2853,13 +2767,6 @@ $('btnPlay').addEventListener('click', () => {
     ], true);
   } else openRounds();
 });
-$('btnToeic').addEventListener('click', () => {
-  tone(620, 0.09); if (LOG && !player) { askPlayer(() => $('btnToeic').click()); return; }
-  if (store.get('seen', false)) { openToeic(); return; }
-  store.set('seen', true);
-  modal('New to Morpho?', '<p class="center">A 1-minute tutorial shows you how to grow words and score.</p>', [
-    { label: 'Play the tutorial', cls: 'btn-blue', fn: startTutorial }, { label: 'Skip to TOEIC', cls: 'btn-ghost', fn: openToeic }], true);
-});
 $('btnDaily').addEventListener('click', () => { tone(620, 0.09); if (LOG && !player) { askPlayer(() => $('btnDaily').click()); return; } startDaily(); });
 $('playerTag').addEventListener('click', () => askPlayer());
 playerTag();
@@ -2872,7 +2779,7 @@ $('btnSettings').addEventListener('click', () => { tone(500, 0.07); settingsModa
 applyCrt();
 applyStyle();
 $('btnReset').addEventListener('click', () => modal('Reset progress?', '<p>This clears your Collection and best level on this device.</p>', [
-  { label: 'Reset', cls: 'btn-red', fn: () => { wordbook = new Set(); best = { level: 0 }; wordClock = 0; lastMade = {}; missed = []; store.set('wordclock', 0); store.set('lastmade', {}); store.set('missed', []); tqStats = { seen: {}, miss: [], right: 0, asked: 0 }; store.set('tqstats', tqStats); try { localStorage.removeItem('morpho2_eternitytq'); } catch (e) {} store.set('wordbook', []); store.set('best', best); store.set('unlocked', 0); store.set('roundBest', {}); store.set('wins', {}); try { localStorage.removeItem('morpho2_eternity'); } catch (e) {} closeModal(); updateTitle(); toast('Progress reset'); } },
+  { label: 'Reset', cls: 'btn-red', fn: () => { wordbook = new Set(); best = { level: 0 }; wordClock = 0; lastMade = {}; missed = []; store.set('wordclock', 0); store.set('lastmade', {}); store.set('missed', []); store.set('wordbook', []); store.set('best', best); store.set('unlocked', 0); store.set('roundBest', {}); store.set('wins', {}); try { localStorage.removeItem('morpho2_eternity'); } catch (e) {} closeModal(); updateTitle(); toast('Progress reset'); } },
   { label: 'Cancel', cls: 'btn-ghost' }
 ]));
 $('modalBody').addEventListener('click', e => {
@@ -2891,7 +2798,7 @@ $('modalBody').addEventListener('click', e => {
   const tb2 = e.target.closest('[data-tutnext]'); if (tb2) return;
   const rw = e.target.closest('[data-reward]'); if (rw) { takeReward(+rw.dataset.reward); return; }
   const w = e.target.closest('[data-def]'); if (!w) return;
-  const en = BY_WORD.get(w.dataset.def); if (en) toast(`${en.word} (${POS_NAME[en.pos]}): ${defOf(en)}${playCount[en.word] ? ` · played ×${playCount[en.word]}` : ''}`);
+  const en = BY_WORD.get(w.dataset.def); if (en) toast(`${en.word} (${POS_NAME[en.pos]}): ${en.def}${playCount[en.word] ? ` · played ×${playCount[en.word]}` : ''}`);
 });
 $('coach').addEventListener('pointerdown', () => { if (busy) skip = true; });
 $('coach').addEventListener('click', e => {
@@ -2912,7 +2819,6 @@ function boot(data) {
   if (data && data.run && data.run.v === 2 && !data.run.tutorial && data.round && data.round.slotType) {
     run = data.run; shop = data.shop || null; uid = data.uid || uid;
     round = { ...data.round, played: new Set(data.round.played), dmode: false, dsel: [] };
-    if (tqOn()) useToeic();
     if (data.screen === 'screen-shop' && shop) { goTo('shop'); return; }
     if (data.screen === 'screen-play') { goTo('play'); return; }
   }
