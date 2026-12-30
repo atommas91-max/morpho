@@ -1038,7 +1038,11 @@ function pickFocus() {
    Each finished level sends one row to the teacher's Google Sheet: who is playing (school + nickname), where (round,
    stage, level), how it went, and the words made. Rows wait on the device until they can be sent. ---------- */
 const LOG = window.MORPHO_LOG || null;
-let player = store.get('player', null);
+// the name and school are asked again every time the page opens, so on a shared phone each student's rows go under their own name;
+// only the device code is remembered
+let player = null;
+const deviceId = (store.get('player', null) || {}).device || Math.random().toString(36).slice(2, 10);
+store.set('player', { device: deviceId });
 const logQueue = store.get('logq', []);
 function logSend() {
   if (!LOG || !logQueue.length || navigator.onLine === false) return;
@@ -1079,7 +1083,7 @@ document.addEventListener('click', e => {
   store.set('logq', logQueue); logSend();
   card.innerHTML = '<b>Thanks! Sent to your teacher.</b>'; tone(880, 0.08, 'sine', 0.08);
 });
-// the student copy asks once who is playing; the title shows it with a way to change it
+// the student copy asks who is playing on every visit; the title shows it with a way to change it
 function askPlayer(then) {
   modal('Who is playing?', `<p class="center">Your teacher will see your levels and words under these names.</p>
     <label class="pl-f"><span>School</span><input id="plSchool" maxlength="40" autocomplete="off" value="${esc((player && player.school) || '')}"></label>
@@ -1087,8 +1091,8 @@ function askPlayer(then) {
     <p class="pl-err" id="plErr"></p>`, [{ label: 'Save', cls: 'btn-blue', fn: () => {
       const s = $('plSchool').value.trim(), n = $('plNick').value.trim();
       if (!s || !n) { $('plErr').textContent = 'Please fill in both.'; return; }
-      player = { school: s, nick: n, device: (player && player.device) || Math.random().toString(36).slice(2, 10) };
-      store.set('player', player); closeModal(); playerTag(); if (then) then();
+      player = { school: s, nick: n, device: deviceId };
+      closeModal(); playerTag(); if (then) then();
     } }].concat(player ? [{ label: 'Cancel', cls: 'btn-ghost' }] : []), !player);
 }
 function playerTag() {
